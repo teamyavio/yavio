@@ -2060,7 +2060,8 @@ describe("loss accounting (#148)", () => {
         ms?: number,
         ...rest: unknown[]
       ) => {
-        if (!delayed && ms === 1_000) {
+        // Set to what is left until the deadline: 999 when the clock ticked.
+        if (!delayed && ms !== undefined && ms > 900 && ms <= 1_000) {
           delayed = true; // the cycle's timer
           return realSetTimeout(fn, 1_300, ...rest);
         }
