@@ -54,7 +54,7 @@ This policy covers:
 ## Security Best Practices for Self-Hosters
 
 - Always run behind a TLS-terminating reverse proxy in production
-- Set strong, unique values for `NEXTAUTH_SECRET`, `JWT_SECRET`, `API_KEY_HASH_SECRET`, and `ENCRYPTION_KEY`
+- Set strong, unique values for `NEXTAUTH_SECRET`, `JWT_SECRET`, and `API_KEY_HASH_SECRET`
 - Never expose database ports (5432, 8123, 9000) to the public internet
 - Keep Docker images updated (`yavio update`)
 - Review the [deployment documentation](https://docs.yavio.ai/self-hosting/production) for production hardening

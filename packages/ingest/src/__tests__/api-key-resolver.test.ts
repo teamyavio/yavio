@@ -108,6 +108,26 @@ describe("ApiKeyResolver", () => {
     expect(db.select).toHaveBeenCalledTimes(2);
   });
 
+  it("ends a rotated key's grace period on time, also while the key is cached", async () => {
+    const db = mockDb([
+      {
+        projectId: TEST_PROJECT_ID,
+        workspaceId: TEST_WORKSPACE_ID,
+        id: TEST_KEY_ID,
+        revokedAt: new Date(Date.now() + 30_000),
+      },
+    ]);
+    const resolver = new ApiKeyResolver(db, TEST_SECRET);
+
+    const project = { projectId: TEST_PROJECT_ID, workspaceId: TEST_WORKSPACE_ID };
+    expect(await resolver.resolve(TEST_KEY)).toEqual(project);
+    vi.advanceTimersByTime(29_000);
+    expect(await resolver.resolve(TEST_KEY)).toEqual(project);
+    vi.advanceTimersByTime(1_000);
+    expect(await resolver.resolve(TEST_KEY)).toBeNull();
+    expect(db.select).toHaveBeenCalledTimes(1);
+  });
+
   it("fires-and-forgets lastUsedAt update", async () => {
     const db = mockDb([
       { projectId: TEST_PROJECT_ID, workspaceId: TEST_WORKSPACE_ID, id: TEST_KEY_ID },

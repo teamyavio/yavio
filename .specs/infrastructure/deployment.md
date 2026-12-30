@@ -97,7 +97,6 @@ services:
       NEXTAUTH_URL: http://localhost:3000
       NEXTAUTH_SECRET: ${NEXTAUTH_SECRET:?NEXTAUTH_SECRET is required}
       API_KEY_HASH_SECRET: ${API_KEY_HASH_SECRET:?API_KEY_HASH_SECRET is required}
-      ENCRYPTION_KEY: ${ENCRYPTION_KEY:?ENCRYPTION_KEY is required}
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-587}
       SMTP_USER: ${SMTP_USER:-}
@@ -164,7 +163,6 @@ A `docker-compose.prod.yml` provides production-ready overrides:
 | `NEXTAUTH_SECRET` | **Yes** | - | Session encryption secret. Compose will refuse to start if unset (`?` syntax). |
 | `JWT_SECRET` | **Yes** | - | HMAC-SHA256 signing secret for widget JWTs. Must be a random secret known only to the ingestion API — **never use the project API key** (developers know the API key and could forge arbitrary JWTs). Compose will refuse to start if unset (`?` syntax). Generate with: `openssl rand -base64 32`. |
 | `API_KEY_HASH_SECRET` | **Yes** | - | HMAC-SHA256 secret for API key hashing. Prevents precomputation attacks if the database is compromised. Generate with: `openssl rand -base64 32`. Compose will refuse to start if unset (`?` syntax). |
-| `ENCRYPTION_KEY` | **Yes** | - | AES-256-GCM key for encrypting OAuth tokens at rest in PostgreSQL. Generate with: `openssl rand -base64 32`. Compose will refuse to start if unset (`?` syntax). |
 | `NEXTAUTH_URL` | Yes | `http://localhost:3000` | Dashboard public URL |
 | `CLICKHOUSE_URL` | No | `http://default:yavio_dev@clickhouse:8123` | ClickHouse HTTP endpoint (includes credentials) |
 | `DATABASE_URL` | No | Auto-constructed | PostgreSQL connection string |
@@ -205,7 +203,7 @@ cp .env.example .env
 # Fill in the 4 required secrets (see comments in .env.example)
 ```
 
-The `setup-env.sh` script copies `.env.example` to `.env` and auto-generates `NEXTAUTH_SECRET`, `JWT_SECRET`, `API_KEY_HASH_SECRET`, and `ENCRYPTION_KEY` using `openssl rand -base64 32`.
+The `setup-env.sh` script copies `.env.example` to `.env` and auto-generates `NEXTAUTH_SECRET`, `JWT_SECRET`, and `API_KEY_HASH_SECRET` using `openssl rand -base64 32`.
 
 **Important:** `API_KEY_HASH_SECRET` is shared between the dashboard and ingest service for API key validation. The single `.env` file ensures they always match.
 

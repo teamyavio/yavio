@@ -40,7 +40,7 @@
 - `yavio up --build`: pass `--build` to compose for local dev (rebuild images from source)
 - Pretty output: spinner per service during startup, checkmark on healthy
 - Error handling: compose file not found, Docker not installed, port conflicts (detect before starting)
-- Pre-flight: check required env vars (`NEXTAUTH_SECRET`, `JWT_SECRET`, `API_KEY_HASH_SECRET`, `ENCRYPTION_KEY`) — warn if `.env` is missing or required vars unset
+- Pre-flight: check required env vars (`NEXTAUTH_SECRET`, `JWT_SECRET`, `API_KEY_HASH_SECRET`) — warn if `.env` is missing or required vars unset
 - Unit tests: compose command construction, health polling logic, env var validation
 - Integration test (optional, CI-skippable): `yavio up` → health checks pass → `yavio down`
 

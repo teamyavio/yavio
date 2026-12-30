@@ -45,7 +45,6 @@ generate_db_password() {
 NEXTAUTH_SECRET=$(generate_secret)
 JWT_SECRET=$(generate_secret)
 API_KEY_HASH_SECRET=$(generate_secret)
-ENCRYPTION_KEY=$(generate_secret)
 
 # Datastore credentials are generated too. They previously kept the
 # .env.example placeholder `yavio_dev`, which is published in a public repo —
@@ -94,7 +93,6 @@ set_var() {
 set_var NEXTAUTH_SECRET "$NEXTAUTH_SECRET"
 set_var JWT_SECRET "$JWT_SECRET"
 set_var API_KEY_HASH_SECRET "$API_KEY_HASH_SECRET"
-set_var ENCRYPTION_KEY "$ENCRYPTION_KEY"
 set_var POSTGRES_SERVICE_PASSWORD "$POSTGRES_SERVICE_PASSWORD"
 set_var POSTGRES_API_PASSWORD "$POSTGRES_API_PASSWORD"
 set_var POSTGRES_APP_PASSWORD "$POSTGRES_APP_PASSWORD"

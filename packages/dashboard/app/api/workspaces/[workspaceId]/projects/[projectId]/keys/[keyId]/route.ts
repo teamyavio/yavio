@@ -4,7 +4,7 @@ import { checkWorkspaceAccess } from "@/lib/auth/workspace-access";
 import { getDb } from "@/lib/db";
 import { apiKeys } from "@yavio/db/schema";
 import { ErrorCode } from "@yavio/shared/error-codes";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, gt, isNull, or } from "drizzle-orm";
 import { NextResponse } from "next/server";
 
 type RouteContext = {
@@ -69,7 +69,9 @@ export async function DELETE(_request: Request, routeContext: RouteContext) {
     );
   }
 
-  if (existing.revokedAt !== null) {
+  // A rotated key in its grace period still works, so it can be revoked now.
+  const now = new Date();
+  if (existing.revokedAt !== null && existing.revokedAt <= now) {
     return NextResponse.json(
       { error: "API key already revoked", code: ErrorCode.DASHBOARD.API_KEY_ALREADY_REVOKED },
       { status: 409 },
@@ -78,8 +80,10 @@ export async function DELETE(_request: Request, routeContext: RouteContext) {
 
   const [revoked] = await db
     .update(apiKeys)
-    .set({ revokedAt: new Date() })
-    .where(and(eq(apiKeys.id, auth.keyId), isNull(apiKeys.revokedAt)))
+    .set({ revokedAt: now })
+    .where(
+      and(eq(apiKeys.id, auth.keyId), or(isNull(apiKeys.revokedAt), gt(apiKeys.revokedAt, now))),
+    )
     .returning({
       id: apiKeys.id,
       keyPrefix: apiKeys.keyPrefix,

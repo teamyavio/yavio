@@ -57,9 +57,6 @@ vi.mock("@yavio/db/schema", () => ({
     userId: "userId",
     provider: "provider",
     providerAccountId: "providerAccountId",
-    accessToken: "accessToken",
-    refreshToken: "refreshToken",
-    expiresAt: "expiresAt",
   },
 }));
 
@@ -294,7 +291,7 @@ describe("YavioAdapter", () => {
 
   // ── linkAccount ──────────────────────────────────────────────────
   describe("linkAccount", () => {
-    it("inserts OAuth account with correct fields", async () => {
+    it("links the account without the provider's tokens", async () => {
       await adapter.linkAccount({
         userId: "u-1",
         provider: "google",
@@ -305,46 +302,11 @@ describe("YavioAdapter", () => {
         type: "oauth",
       });
 
-      expect(mockInsertValues).toHaveBeenCalledWith(
-        expect.objectContaining({
-          userId: "u-1",
-          provider: "google",
-          providerAccountId: "g-123",
-          accessToken: "at-123",
-          refreshToken: "rt-123",
-        }),
-      );
-    });
-
-    it("handles missing tokens", async () => {
-      await adapter.linkAccount({
-        userId: "u-1",
-        provider: "github",
-        providerAccountId: "gh-456",
-        type: "oauth",
-      });
-
-      expect(mockInsertValues).toHaveBeenCalledWith(
-        expect.objectContaining({
-          accessToken: null,
-          refreshToken: null,
-          expiresAt: null,
-        }),
-      );
-    });
-
-    it("converts expires_at to Date", async () => {
-      await adapter.linkAccount({
+      expect(mockInsertValues).toHaveBeenCalledExactlyOnceWith({
         userId: "u-1",
         provider: "google",
         providerAccountId: "g-123",
-        expires_at: 1700000000,
-        type: "oauth",
       });
-
-      const call = mockInsertValues.mock.calls[0][0];
-      expect(call.expiresAt).toBeInstanceOf(Date);
-      expect(call.expiresAt.getTime()).toBe(1700000000 * 1000);
     });
   });
 

@@ -245,7 +245,8 @@ export function ApiKeysTab({ workspaceId, canManage }: ApiKeysTabProps) {
                   </TableHeader>
                   <TableBody>
                     {keys.map((key) => {
-                      const isRevoked = key.revokedAt !== null;
+                      const endsAt = key.revokedAt === null ? null : new Date(key.revokedAt);
+                      const isRevoked = endsAt !== null && endsAt <= new Date();
                       return (
                         <TableRow key={key.id}>
                           <TableCell className="font-mono text-sm">{key.keyPrefix}...</TableCell>
@@ -258,7 +259,11 @@ export function ApiKeysTab({ workspaceId, canManage }: ApiKeysTabProps) {
                           </TableCell>
                           <TableCell>
                             <Badge variant={isRevoked ? "destructive" : "secondary"}>
-                              {isRevoked ? "Revoked" : "Active"}
+                              {isRevoked
+                                ? "Revoked"
+                                : endsAt
+                                  ? `Works until ${endsAt.toLocaleString()}`
+                                  : "Active"}
                             </Badge>
                           </TableCell>
                           <TableCell>
@@ -270,9 +275,11 @@ export function ApiKeysTab({ workspaceId, canManage }: ApiKeysTabProps) {
                                   </Button>
                                 </DropdownMenuTrigger>
                                 <DropdownMenuContent align="end">
-                                  <DropdownMenuItem onClick={() => setRotateTarget(key)}>
-                                    Rotate
-                                  </DropdownMenuItem>
+                                  {endsAt === null && (
+                                    <DropdownMenuItem onClick={() => setRotateTarget(key)}>
+                                      Rotate
+                                    </DropdownMenuItem>
+                                  )}
                                   <DropdownMenuItem
                                     className="text-destructive"
                                     onClick={() => setRevokeTarget(key)}

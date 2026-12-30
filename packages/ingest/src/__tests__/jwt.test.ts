@@ -50,6 +50,14 @@ describe("JWT", () => {
     expect(jwtVerify(parts.join("."), SECRET)).toBeNull();
   });
 
+  it("returns null for a signature of another length or outside ASCII", () => {
+    const token = jwtSign(makePayload(), SECRET);
+    const [header, payload, signature] = token.split(".");
+    for (const other of ["", signature.slice(1), `${signature}A`, `${signature.slice(1)}é`]) {
+      expect(jwtVerify(`${header}.${payload}.${other}`, SECRET)).toBeNull();
+    }
+  });
+
   it("returns null for expired token", () => {
     const payload = makePayload({ exp: Math.floor(Date.now() / 1000) + 10 });
     const token = jwtSign(payload, SECRET);

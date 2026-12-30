@@ -37,7 +37,7 @@ Run the setup script to create a `.env` file with random secrets:
 ./scripts/setup-env.sh
 ```
 
-This generates cryptographically random values for `NEXTAUTH_SECRET`, `JWT_SECRET`, `API_KEY_HASH_SECRET`, and `ENCRYPTION_KEY`.
+This generates cryptographically random values for `NEXTAUTH_SECRET`, `JWT_SECRET`, and `API_KEY_HASH_SECRET`.
 
 <Callout type="info">
   You can also copy `.env.example` manually and fill in the secrets yourself. Generate each with `openssl rand -base64 32`.
