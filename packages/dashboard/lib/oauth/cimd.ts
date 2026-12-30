@@ -292,12 +292,21 @@ export async function fetchClientMetadata(clientId: string): Promise<ClientMetad
     );
   }
 
-  // CIMD clients are always public — there is no way to provision a secret.
+  // CIMD clients are always public here — there is no way to provision a
+  // secret, and our server metadata offers only "none". The document's
+  // token_endpoint_auth_method is the client's PREFERENCE, so a client that
+  // prefers something else but lists "none" as supported is fine: ChatGPT
+  // publishes private_key_jwt with ["none", "private_key_jwt"].
   const authMethod = metadata.token_endpoint_auth_method;
-  if (authMethod !== undefined && authMethod !== "none") {
+  const supportedAuthMethods = metadata.token_endpoint_auth_methods_supported;
+  const canUseNone =
+    authMethod === undefined ||
+    authMethod === "none" ||
+    (Array.isArray(supportedAuthMethods) && supportedAuthMethods.includes("none"));
+  if (!canUseNone) {
     throw new OAuthError(
       "invalid_client",
-      "CIMD clients must use token_endpoint_auth_method none",
+      "CIMD clients must support token_endpoint_auth_method none",
       400,
     );
   }
