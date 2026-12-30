@@ -328,6 +328,8 @@ describe.skipIf(!ready)("erasure queue (#91 part 2)", () => {
     const t = await seedPostgres();
     await seedClickHouse(t.ws, t.p1);
     await seedClickHouse(t.ws, t.p2);
+    const other = await seedPostgres(); // another test file's deletion
+    await deleteProjectWithErasure(db, other.ws, other.p1);
     await deleteProjectWithErasure(db, t.ws, t.p1);
     await deleteProjectWithErasure(db, t.ws, t.p2);
     const queued = await db
@@ -338,12 +340,19 @@ describe.skipIf(!ready)("erasure queue (#91 part 2)", () => {
     const second = queued.find((r) => r.projectIds.includes(t.p2));
     if (!first || !second) throw new Error("both deletions should have queued a request");
 
-    let stamped = 0;
+    let atSecond = false;
+    const watching = {
+      command: async (params: Parameters<ClickHouseClient["command"]>[0]) => {
+        if (JSON.stringify(params.query_params).includes(t.p2)) atSecond = true;
+        return eraser.command(params);
+      },
+    } as unknown as ClickHouseClient;
     const w = new ErasureWorker({
       db,
-      clickhouse: () => eraser,
+      clickhouse: () => watching,
       now: () => {
-        if (++stamped === 2) throw new Error("process died"); // on the second request
+        // Not "the second call": other test files queue deletions meanwhile.
+        if (atSecond) throw new Error("process died");
         return new Date();
       },
     });
