@@ -7,6 +7,8 @@
  *
  * What is matched, in this order:
  * 1. A string that is exactly a valid W3C traceparent is returned unchanged.
+ *    In any other, credentials go first (secrets.ts), before a pattern below
+ *    can take a part of one.
  * 2. Email addresses, over the whole string.
  * 3. UUID-shaped and traceparent-shaped tokens standing alone are masked: the
  *    next patterns run on the text between them, never inside them.
@@ -42,6 +44,10 @@
  * pre-#182 patterns (no lookbehind, no mask) take over: they cut more ids but
  * redact nothing less than SDK 0.5.5 did (see legacyEngine).
  */
+
+import { stripSecrets } from "./secrets.js";
+
+export { redactSecretField } from "./secrets.js";
 
 /** Which stripper's rules apply. They differ only where they did before #182. */
 export type PiiFlavor = "sdk" | "ingest";
@@ -496,14 +502,16 @@ function replaceEmails(text: string, hit: { redacted: boolean }): string {
 
 /**
  * Strip PII from one string with the given flavor's rules (see the module
- * comment for what they match). The replacement tokens are `[EMAIL_REDACTED]`,
+ * comment for what they match). The replacement tokens are
+ * `[SECRET_REDACTED]`, `[EMAIL_REDACTED]`,
  * `[IBAN_REDACTED]`, `[CC_REDACTED]`, `[SSN_REDACTED]` (SSNs and ITINs),
  * `[PHONE_REDACTED]` and `[ADDRESS_REDACTED]`.
  */
 export function stripPiiString(value: string, flavor: PiiFlavor): PiiStripResult {
   if (isTraceparent(value)) return { result: value, redacted: false };
-  const hit = { redacted: false };
-  let result = replaceEmails(value, hit);
+  const withoutSecrets = stripSecrets(value);
+  const hit = { redacted: withoutSecrets !== value };
+  let result = replaceEmails(withoutSecrets, hit);
   if (!DIGIT.test(result)) return { result, redacted: hit.redacted };
   const { mask, rules } = getEngine();
   result = applyBetweenIds(result, { mask, rules: rules[flavor] }, hit);

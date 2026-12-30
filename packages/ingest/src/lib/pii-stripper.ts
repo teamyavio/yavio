@@ -3,12 +3,13 @@
  *
  * Recursively walks all string values in an object and replaces
  * patterns matching common PII: emails, IBANs, credit cards, SSNs and ITINs,
- * phone numbers, and physical addresses. The string-level rules live in
+ * phone numbers, and physical addresses, and credentials by field name and
+ * by shape. The string-level rules live in
  * @yavio/shared/pii (#182), shared with the SDK's stripper; this module keeps
  * the walk and the identifier-field exemption.
  */
 
-import { stripPiiString } from "@yavio/shared/pii";
+import { redactSecretField, stripPiiString } from "@yavio/shared/pii";
 
 /**
  * Strip PII patterns from a single string value with ingest's rules (dashed,
@@ -39,6 +40,17 @@ export const EVENT_IDENTIFIER_FIELDS: ReadonlySet<string> = new Set([
 ]);
 
 /**
+ * Event fields that describe arguments under their names: `{password:
+ * "string"}` is a type, not a password. Their strings are scanned like any
+ * other, but a field's name does not make its value a credential.
+ */
+const ARGUMENT_DESCRIPTION_FIELDS: ReadonlySet<string> = new Set([
+  "input_keys",
+  "input_types",
+  "input_schema",
+]);
+
+/**
  * Levels of objects and arrays the PII walk descends: a container deeper
  * than this is replaced with PII_DEPTH_MARKER instead of being walked, so
  * the walk's recursion stays bounded and nothing deeper is stored unscanned.
@@ -66,7 +78,7 @@ export function stripPii<T>(
   let piiDetected = false;
   const exempt = options.exemptEventKeys;
 
-  function walk(value: unknown, depth: number): unknown {
+  function walk(value: unknown, depth: number, byName = true): unknown {
     if (typeof value === "string") {
       const { result, redacted } = stripPiiFromString(value);
       if (redacted) piiDetected = true;
@@ -78,14 +90,21 @@ export function stripPii<T>(
     }
 
     if (Array.isArray(value)) {
-      return value.map((item) => walk(item, depth + 1));
+      return value.map((item) => walk(item, depth + 1, byName));
     }
 
     if (value !== null && typeof value === "object") {
       const result: Record<string, unknown> = {};
       for (const [key, val] of Object.entries(value as Record<string, unknown>)) {
         // depth 1: an event inside the top-level batch array.
-        result[key] = exempt && depth === 1 && exempt.has(key) ? val : walk(val, depth + 1);
+        if (exempt && depth === 1 && exempt.has(key)) {
+          result[key] = val;
+          continue;
+        }
+        const field = byName ? redactSecretField(key, val) : { value: val, redacted: false };
+        if (field.redacted) piiDetected = true;
+        const describes = depth === 1 && ARGUMENT_DESCRIPTION_FIELDS.has(key);
+        result[key] = walk(field.value, depth + 1, byName && !describes);
       }
       return result;
     }

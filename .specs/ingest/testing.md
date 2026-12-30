@@ -28,6 +28,9 @@
 | Hex id (#182) | `"deadbeef5551234567"`, `"b7ad6b7169203331"` | unchanged |
 | Traceparent inside text (#182) | `"traceparent: 00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01, call 555-123-4567"` | the traceparent unchanged, `call [PHONE_REDACTED]` |
 | Bare nine digits glued to a word (#182, A1) | `"order_123456789"` | unchanged |
+| Credential by field name | `{ input_values: { password: "hunter2" } }` | `{ input_values: { password: "[SECRET_REDACTED]" } }` |
+| Argument types and schemas | `{ input_types: { password: "string" } }` | unchanged |
+| Credential in a string | `"https://x.test/?access_token=abc&b=2"` | `"https://x.test/?access_token=[SECRET_REDACTED]&b=2"` |
 | Address | `"Ship to 123 Main Street"` | `"Ship to [ADDRESS_REDACTED]"` |
 | Nested metadata | `{ metadata: { user: "alice@test.com" } }` | `{ metadata: { user: "[EMAIL_REDACTED]" } }` |
 | No PII (preserve) | `"Total: $42.99, qty: 3"` | `"Total: $42.99, qty: 3"` (unchanged) |

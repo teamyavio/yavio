@@ -1,4 +1,5 @@
 import type { BaseEvent } from "@yavio/shared/events";
+import { stripPii } from "../core/pii.js";
 import { widgetSessionSource } from "./extract.js";
 import type { WidgetConfig } from "./types.js";
 
@@ -21,7 +22,8 @@ function baseFields(
     session_source: widgetSessionSource(config.sessionSource),
     timestamp: new Date().toISOString(),
     source: "widget",
-    ...extra,
+    // Links and views carry whatever the page puts into its URLs.
+    ...(extra ? stripPii(extra) : undefined),
   };
 }
 
