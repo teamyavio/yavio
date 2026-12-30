@@ -2,6 +2,7 @@ import { fillTimeBuckets } from "@/lib/analytics/fill-buckets";
 import { granularityToFunction } from "@/lib/analytics/format";
 import type { Granularity } from "@/lib/analytics/validation";
 import { queryAnalytics } from "@/lib/clickhouse/analytics-client";
+import { countryFilter } from "./country-filter";
 import { HAS_INTENT_SQL } from "./intents";
 import { querySessionUsers } from "./session-users";
 import type {
@@ -259,8 +260,11 @@ export async function queryToolRecentInvocations(
   tool: string,
   page: number,
   pageSize: number,
+  countries?: string[],
 ): Promise<{ invocations: ToolInvocation[]; total: number }> {
   const pf = platformFilter(ctx.platform);
+  const country = countryFilter(countries);
+  const cf = country ? `AND ${country.condition}` : "";
   const offset = (page - 1) * pageSize;
 
   const rows = await queryAnalytics<Omit<ToolInvocation, "customEvents">>({
@@ -289,6 +293,7 @@ export async function queryToolRecentInvocations(
         AND event_name = {tool:String}
         AND timestamp >= {from:DateTime64(3)} AND timestamp < {to:DateTime64(3)}
         ${pf}
+        ${cf}
       ORDER BY timestamp DESC
       LIMIT {limit:UInt32} OFFSET {offset:UInt32}
     `,
@@ -300,6 +305,7 @@ export async function queryToolRecentInvocations(
       limit: pageSize,
       offset,
       ...platformParams(ctx.platform),
+      ...country?.params,
     },
   });
 
@@ -333,6 +339,7 @@ export async function queryToolRecentInvocations(
         AND event_name = {tool:String}
         AND timestamp >= {from:DateTime64(3)} AND timestamp < {to:DateTime64(3)}
         ${pf}
+        ${cf}
     `,
     params: {
       projectId: ctx.projectId,
@@ -340,6 +347,7 @@ export async function queryToolRecentInvocations(
       from: ctx.from,
       to: ctx.to,
       ...platformParams(ctx.platform),
+      ...country?.params,
     },
   });
 

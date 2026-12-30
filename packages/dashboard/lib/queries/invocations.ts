@@ -1,4 +1,5 @@
 import { queryAnalytics } from "@/lib/clickhouse/analytics-client";
+import { countryFilter } from "./country-filter";
 import { HAS_INTENT_SQL } from "./intents";
 import { querySessionUsers } from "./session-users";
 import type { InvocationFeedItem } from "./types";
@@ -18,6 +19,8 @@ export interface InvocationFeedOptions {
   tool?: string;
   /** Only calls with this status. */
   status?: "success" | "error";
+  /** Only calls from these countries; UNKNOWN_COUNTRY selects calls without one (#47). */
+  country?: string[];
 }
 
 /**
@@ -64,6 +67,11 @@ export async function queryInvocationFeed(
   if (options.status) {
     conditions.push("status = {status:String}");
     params.status = options.status;
+  }
+  const country = countryFilter(options.country);
+  if (country) {
+    conditions.push(country.condition);
+    Object.assign(params, country.params);
   }
 
   const where = `WHERE ${conditions.join("\n        AND ")}`;

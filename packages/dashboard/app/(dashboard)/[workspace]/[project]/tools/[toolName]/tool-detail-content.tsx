@@ -9,6 +9,7 @@ import {
   timeTickInterval,
 } from "@/components/analytics/chart-config";
 import { ChartPanel } from "@/components/analytics/chart-panel";
+import { CountryFilter } from "@/components/analytics/country-filter";
 import { type Column, DataTable } from "@/components/analytics/data-table";
 import { DateRangePicker } from "@/components/analytics/date-range-picker";
 import { DonutWithLegend } from "@/components/analytics/donut-with-legend";
@@ -64,7 +65,7 @@ import type {
 import type { Platform } from "@yavio/shared/platform";
 import { Code } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   Area,
   AreaChart,
@@ -94,6 +95,7 @@ interface ToolDetailData {
   platforms: PlatformBreakdown[];
   invocations: ToolInvocation[];
   invocationsTotal: number;
+  invocationCountries: string[];
   recentIntents: RecentIntent[];
   intentStatus: IntentStatus;
 }
@@ -170,12 +172,23 @@ export function ToolDetailContent({
   const { filters, setFilter, queryString } = useAnalyticsFilters();
   const [page, setPage] = useState(1);
   const [expandedIndex, setExpandedIndex] = useState<number | null>(null);
+  const [countries, setCountries] = useState<string[]>([]);
+  const countryQuery =
+    countries.length > 0 ? `&country=${encodeURIComponent(countries.join(","))}` : "";
+
+  // As on the Invocations page: a narrower filter can leave the current page
+  // past the end of the new result set.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: resets paging when the filters change
+  useEffect(() => {
+    setPage(1);
+    setExpandedIndex(null);
+  }, [queryString, countryQuery]);
 
   const handleRowToggle = useCallback((index: number) => {
     setExpandedIndex((prev) => (prev === index ? null : index));
   }, []);
 
-  const fullQuery = `${queryString}&page=${page}&pageSize=25`;
+  const fullQuery = `${queryString}&page=${page}&pageSize=25${countryQuery}`;
 
   const { data, isLoading, isRefetching, error, retry } = useAnalyticsQuery<ToolDetailData>({
     url: `/api/analytics/${projectId}/tools/${encodeURIComponent(toolName)}`,
@@ -411,18 +424,30 @@ export function ToolDetailContent({
               flash during loading */}
           {data && <IntentsPanel intents={data.recentIntents ?? []} status={data.intentStatus} />}
 
-          <DataTable
-            columns={invocationColumns}
-            data={data?.invocations ?? []}
-            page={page}
-            pageSize={25}
-            total={data?.invocationsTotal}
-            onPageChange={setPage}
-            emptyMessage="No invocations in this time range"
-            expandedIndex={expandedIndex}
-            onRowToggle={handleRowToggle}
-            renderExpanded={(row) => <InvocationPayloadSections invocation={row} />}
-          />
+          {/* Next to the list, not in the page header: it narrows only the list */}
+          <div className="space-y-3">
+            <CountryFilter
+              available={data?.invocationCountries}
+              selected={countries}
+              onChange={setCountries}
+            />
+            <DataTable
+              columns={invocationColumns}
+              data={data?.invocations ?? []}
+              page={page}
+              pageSize={25}
+              total={data?.invocationsTotal}
+              onPageChange={setPage}
+              emptyMessage={
+                countries.length > 0
+                  ? "No invocations match these filters"
+                  : "No invocations in this time range"
+              }
+              expandedIndex={expandedIndex}
+              onRowToggle={handleRowToggle}
+              renderExpanded={(row) => <InvocationPayloadSections invocation={row} />}
+            />
+          </div>
         </>
       )}
     </div>

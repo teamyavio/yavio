@@ -91,6 +91,15 @@ describe("invocationFiltersSchema (#44)", () => {
     expect(invocationFiltersSchema.parse({ tool: "   " }).tool).toBeUndefined();
     expect(invocationFiltersSchema.parse({ tool: "" }).tool).toBeUndefined();
   });
+
+  it("reads countries and drops malformed values (#47)", () => {
+    const country = (v: string) => invocationFiltersSchema.parse({ country: v }).country;
+    expect(country("DE,AT")).toEqual(["DE", "AT"]);
+    expect(country(" de , DE,Unknown")).toEqual(["DE", "unknown"]);
+    expect(country("DE,Germany,D1,' OR 1=1")).toEqual(["DE"]);
+    expect(country("Germany")).toBeUndefined();
+    expect(country("")).toBeUndefined();
+  });
 });
 
 describe("paginationSchema", () => {

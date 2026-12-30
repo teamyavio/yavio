@@ -1,6 +1,7 @@
 import { withAnalyticsAuth } from "@/lib/analytics/auth";
-import { parseAnalyticsParams } from "@/lib/analytics/validation";
+import { countryFilterSchema, parseAnalyticsParams } from "@/lib/analytics/validation";
 import { AnalyticsQueryError } from "@/lib/clickhouse/analytics-client";
+import { queryInvocationCountries } from "@/lib/queries/country-filter";
 import {
   queryIntentStatus,
   queryToolCallVolume,
@@ -55,6 +56,8 @@ export const GET = withAnalyticsAuth("viewer")(async (request, ctx) => {
 
   const { from, to, platform, granularity } = filters.data;
   const { page, pageSize } = pagination.data;
+  // Narrows the invocation list only, not the tool's KPIs and charts.
+  const country = countryFilterSchema.parse(url.searchParams.get("country") ?? undefined);
 
   const queryCtx = {
     workspaceId: ctx.workspaceId,
@@ -77,6 +80,7 @@ export const GET = withAnalyticsAuth("viewer")(async (request, ctx) => {
       registry,
       recentIntents,
       intentStatus,
+      invocationCountries,
     ] = await Promise.all([
       queryToolDetailKPIs(queryCtx, toolName),
       queryToolCallVolume(queryCtx, toolName, granularity),
@@ -85,10 +89,11 @@ export const GET = withAnalyticsAuth("viewer")(async (request, ctx) => {
       queryToolErrorRateTimeSeries(queryCtx, toolName, granularity),
       queryToolErrorCategories(queryCtx, toolName),
       queryToolPlatformBreakdown(queryCtx, toolName),
-      queryToolRecentInvocations(queryCtx, toolName, page, pageSize),
+      queryToolRecentInvocations(queryCtx, toolName, page, pageSize, country),
       queryToolRegistryEntry(queryCtx, toolName),
       queryToolRecentIntents(queryCtx, toolName),
       queryIntentStatus(queryCtx),
+      queryInvocationCountries(queryCtx, toolName),
     ]);
 
     return NextResponse.json({
@@ -102,6 +107,7 @@ export const GET = withAnalyticsAuth("viewer")(async (request, ctx) => {
       platforms,
       invocations: invocationsResult.invocations,
       invocationsTotal: invocationsResult.total,
+      invocationCountries,
       recentIntents,
       intentStatus,
     });
