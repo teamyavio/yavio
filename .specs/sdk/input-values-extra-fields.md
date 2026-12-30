@@ -17,7 +17,7 @@
 
 The README documents only `_requestInfo` (and understates it — it lists two headers, the code keeps five). `.specs/metrics/events.md` does not mention the extra fields at all.
 
-Live counts, tool_call events, 2026-08-26: `_requestId` on 497/497 (an integration) and 67/68 (a second integration); `_taskId`/`_taskRequestedTtl` 0 everywhere; `_sessionId` 0 everywhere; `_meta.openai/userLocation.latitude` on 66 and 24 events respectively.
+Seen in production on 2026-08-26 (tool_call events): `_requestId` on nearly every call; `_taskId`/`_taskRequestedTtl` and `_sessionId` never; `_meta.openai/userLocation.latitude` on some calls.
 
 ## Decisions
 
