@@ -1343,14 +1343,16 @@ export class HttpTransport implements Transport {
         }
 
         // 5xx — retry with backoff, or after the `Retry-After` it sent: what
-        // ingest's backpressure 503 carries (#171 review round 1).
-        if (response.status >= 500) {
+        // ingest's backpressure 503 carries (#171 review round 1). A 408 is
+        // retried the same way: ingest did not receive the whole request in
+        // time, so it stored nothing of the batch (#202).
+        if (response.status >= 500 || response.status === 408) {
           if (attempt < this.maxRetries) {
             const retryAfter = retryAfterMs(headerOf(response, "Retry-After"));
             const step = await this.waitForRetry(
               send,
               retryAfter ?? BASE_RETRY_DELAY_MS * 2 ** attempt,
-              `[${ErrorCode.SDK.FLUSH_FAILED_RETRYING}] Server error ${response.status}, retry ${attempt + 1}/${this.maxRetries}`,
+              `[${ErrorCode.SDK.FLUSH_FAILED_RETRYING}] ${response.status === 408 ? "Request timeout" : "Server error"} ${response.status}, retry ${attempt + 1}/${this.maxRetries}`,
               { quiet, honoured: retryAfter !== undefined },
             );
             if (step === "stop") return;

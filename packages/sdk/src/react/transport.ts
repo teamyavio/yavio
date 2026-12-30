@@ -183,8 +183,9 @@ export class WidgetTransport {
           continue;
         }
 
-        // Rate limited — retry with backoff
-        if (response.status === 429 && attempt < MAX_RETRIES) {
+        // Rate limited, or the request did not reach ingest in time (408,
+        // #202) — retry after its `Retry-After`, else with backoff
+        if ((response.status === 429 || response.status === 408) && attempt < MAX_RETRIES) {
           const retryAfter = response.headers.get("Retry-After");
           const delayMs = retryAfter
             ? Number(retryAfter) * 1000
