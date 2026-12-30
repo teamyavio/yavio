@@ -15,7 +15,7 @@ Some tools take data that must never reach analytics — a booking tool with an 
 
 > **Since 0.5.0 (#133):** the second option only exists under `withYavio()`. `createYavio().wrap()` instruments every tool on the server, including those registered before the wrap, so under `wrap()` the `tools` override is the only way to keep a tool's input out — see [per-request-servers.md](./per-request-servers.md).
 
-An integration runs the second option today, so its funnel ends at "compared" and the `booking_received` conversion never arrives (live 2026-08-26: 46 `switch_link_issued` conversions from the proxied tool, 0 `booking_received`; the switch-link tool has since been removed, which makes the booking the only conversion left).
+With the second option, a conversion tracked in that tool never arrives, so the funnel ends one step early.
 
 ## Decision
 
@@ -69,9 +69,9 @@ Reuse the existing, so far unused `SDK.CONTEXT_INJECTION_UNAVAILABLE = "YAVIO-11
 | shared | catalog text of `YAVIO-1105` corrected (event dropped, warn-once). |
 | specs / docs | `.specs/sdk/server-sdk.md` config table; `07_error-catalog.md` (1105 text); docs site SDK configuration page, `02-sdk/02-tracking-api.mdx` (no longer "silently ignored"), privacy guidance ("for tools with sensitive input use `tools` overrides, not unwrapped registration"). |
 
-### Migration: an integration
+### Migration from an unwrapped tool
 
-Register `book-contract` through the proxy with `tools: { "book-contract": { inputValues: false, outputValues: false, intent: false } }`, delete the "registered on the unwrapped server" invariant from `server.ts` and README, keep the explicit `yavio.conversion("booking_received")`. Verification: `scripts/analytics-funnel.mjs --book` against the capture harness → conversion present with the session's ids, PII grep 0 hits (IBAN, name, birth date, street, customer/meter number, email, phone).
+Register the sensitive tool through the proxy with `tools: { "<name>": { inputValues: false, outputValues: false, intent: false } }` and keep the explicit `yavio.conversion()` call. Verify that the conversion arrives with the session's ids and that none of the tool's personal data is stored.
 
 ## Compatibility
 
