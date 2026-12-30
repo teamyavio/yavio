@@ -1,0 +1,16 @@
+# What `COPY . .` in the Dockerfiles leaves out: secrets, the git history, and
+# what the image installs or builds itself.
+.git
+.claude
+**/.env
+**/.env.*
+!**/.env.example
+**/.yaviorc.json
+**/node_modules
+**/dist
+**/.next
+**/out
+**/.turbo
+**/coverage
+**/*.tsbuildinfo
+**/*.log

@@ -31,7 +31,7 @@ npx @yavio/cli logs ingest   # Single service
 **Common causes:**
 
 - **Missing `.env` file** — Run `./scripts/setup-env.sh` to generate one
-- **Empty secrets** — Ensure `NEXTAUTH_SECRET`, `JWT_SECRET`, `API_KEY_HASH_SECRET`, and `ENCRYPTION_KEY` are all set
+- **Empty secrets** — Ensure `NEXTAUTH_SECRET`, `JWT_SECRET`, and `API_KEY_HASH_SECRET` are all set
 - **Port conflicts** — Another process is using port 3000, 3001, 5432, or 8123. Check with `lsof -i :3000` (macOS/Linux) or change ports via environment variables (see [Configuration](/docs/04-self-hosting/02-configuration))
 
 ### Dashboard shows "unhealthy"

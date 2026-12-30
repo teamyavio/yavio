@@ -173,7 +173,7 @@ Errors from the `yavio-ingest` service. These appear in HTTP responses, Pino log
 | `YAVIO-2000` | 401 | Missing authorization header | Request has no `Authorization` header. On `POST /v1/events` only a widget beacon (`text/plain`, widget token in the body's `token` field) can authenticate without one; any other request without a header is refused before its body is read. An `Authorization` header that is present but empty is refused the same way, unread. | Include `Authorization: Bearer <key\|jwt>` header. |
 | `YAVIO-2001` | 401 | Invalid API key | API key does not exist in PostgreSQL or hash mismatch. | Use a valid key from the dashboard. |
 | `YAVIO-2002` | 401 | API key expired | API key has an `expires_at` in the past. | Generate a new key from the dashboard. |
-| `YAVIO-2003` | 401 | API key revoked | API key has a `revoked_at` timestamp set. | Generate a new key or use an active key. |
+| `YAVIO-2003` | 401 | API key revoked | API key has a `revoked_at` timestamp in the past. | Generate a new key or use an active key. |
 | `YAVIO-2004` | 401 | Invalid widget JWT | JWT signature verification failed, or its `tid` or `sid` claim is not a string of 1 to 128 characters. | Token was tampered with or signed with wrong secret. |
 | `YAVIO-2005` | 401 | Widget JWT expired | JWT `exp` claim is in the past. | Mint a new token via `POST /v1/widget-tokens`. |
 | `YAVIO-2006` | 401 | Malformed bearer token | Token is neither a valid `yav_` key nor a parseable JWT. | Check the Authorization header format. |

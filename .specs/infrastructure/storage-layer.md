@@ -254,16 +254,14 @@ CREATE TABLE oauth_accounts (
   user_id         UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   provider        TEXT NOT NULL,           -- github | google
   provider_account_id TEXT NOT NULL,
-  access_token    TEXT,                    -- encrypted at rest (AES-256-GCM, key from ENCRYPTION_KEY env var)
-  refresh_token   TEXT,                    -- encrypted at rest (AES-256-GCM, key from ENCRYPTION_KEY env var)
+  access_token    TEXT,                    -- always null, see below
+  refresh_token   TEXT,                    -- always null, see below
   expires_at      TIMESTAMPTZ,
   UNIQUE(provider, provider_account_id)
 );
 
--- SECURITY: access_token and refresh_token are encrypted at the application layer
--- before storage using AES-256-GCM with the ENCRYPTION_KEY environment variable.
--- The application decrypts tokens only when needed for OAuth refresh flows.
--- If the database is compromised, encrypted tokens are unusable without the key.
+-- The provider's tokens are not stored. The dashboard only needs to know who
+-- logged in, and calls neither GitHub nor Google after the login.
 ```
 
 ### 5.2.3 Sessions (Auth)
@@ -359,10 +357,10 @@ CREATE TABLE api_keys (
   name            TEXT DEFAULT 'Default',  -- Human-readable label
   last_used_at    TIMESTAMPTZ,
   created_at      TIMESTAMPTZ DEFAULT now(),
-  revoked_at      TIMESTAMPTZ              -- NULL = active, set = revoked
+  revoked_at      TIMESTAMPTZ              -- NULL = active, in the future = rotated and valid until then
 );
 
-CREATE INDEX idx_api_keys_hash ON api_keys(key_hash) WHERE revoked_at IS NULL;
+CREATE INDEX idx_api_keys_hash ON api_keys(key_hash);
 CREATE INDEX idx_api_keys_project ON api_keys(project_id);
 CREATE INDEX idx_api_keys_workspace ON api_keys(workspace_id);
 ```
