@@ -63,7 +63,8 @@ services:
       postgres:
         condition: service_healthy
     environment:
-      CLICKHOUSE_URL: http://yavio_ingest:${CLICKHOUSE_INGEST_PASSWORD:-yavio_dev}@clickhouse:8123
+      CLICKHOUSE_URL: http://clickhouse:8123  # the service sets its own user (yavio_ingest)
+      CLICKHOUSE_INGEST_PASSWORD: ${CLICKHOUSE_INGEST_PASSWORD:?required}
       DATABASE_URL: postgres://yavio_service:${POSTGRES_SERVICE_PASSWORD:-yavio_dev}@postgres:5432/yavio
       NEXTAUTH_SECRET: ${NEXTAUTH_SECRET:?NEXTAUTH_SECRET is required}
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
@@ -89,7 +90,8 @@ services:
       postgres:
         condition: service_healthy
     environment:
-      CLICKHOUSE_URL: http://yavio_dashboard:${CLICKHOUSE_DASHBOARD_PASSWORD:-yavio_dev}@clickhouse:8123
+      CLICKHOUSE_URL: http://clickhouse:8123  # the service sets its own user (yavio_dashboard)
+      CLICKHOUSE_DASHBOARD_PASSWORD: ${CLICKHOUSE_DASHBOARD_PASSWORD:?required}
       DATABASE_URL: postgres://yavio_app:${POSTGRES_APP_PASSWORD:-yavio_dev}@postgres:5432/yavio
       DATABASE_SERVICE_URL: postgres://yavio_service:${POSTGRES_SERVICE_PASSWORD:-yavio_dev}@postgres:5432/yavio
       NEXTAUTH_URL: http://localhost:3000

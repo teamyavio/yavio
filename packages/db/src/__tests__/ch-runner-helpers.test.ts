@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   splitStatements,
   stripComments,
+  usersSharingAdminPassword,
   versionFromFilename,
 } from "../migrate-clickhouse-helpers.js";
 
@@ -78,5 +79,28 @@ describe("splitStatements", () => {
 
   it("returns empty array for comments-only input", () => {
     expect(splitStatements("-- just a comment")).toEqual([]);
+  });
+});
+
+describe("usersSharingAdminPassword", () => {
+  const url = "http://default:admin%2Fsecret@clickhouse:8123";
+
+  it("names the users whose password is also the unrestricted user's", () => {
+    const env = {
+      CLICKHOUSE_INGEST_PASSWORD: "its-own",
+      CLICKHOUSE_DASHBOARD_PASSWORD: "admin/secret",
+    };
+    expect(usersSharingAdminPassword(env, url)).toEqual([
+      { user: "yavio_dashboard", envVar: "CLICKHOUSE_DASHBOARD_PASSWORD" },
+    ]);
+  });
+
+  it("names nobody when every user has its own, or the URL has no password", () => {
+    expect(usersSharingAdminPassword({ CLICKHOUSE_INGEST_PASSWORD: "its-own" }, url)).toEqual([]);
+    expect(usersSharingAdminPassword({ CLICKHOUSE_INGEST_PASSWORD: "" }, "http://ch:8123")).toEqual(
+      [],
+    );
+    expect(usersSharingAdminPassword({}, undefined)).toEqual([]);
+    expect(usersSharingAdminPassword({}, "not a url")).toEqual([]);
   });
 });
