@@ -239,6 +239,7 @@ CREATE TABLE users (
   password_hash   TEXT,                    -- Argon2id hash (NULL for OAuth-only users). Minimum params: memory=65536 KiB, iterations=3, parallelism=4.
   avatar_url      TEXT,
   email_verified  BOOLEAN DEFAULT FALSE,
+  confirm_by      TIMESTAMPTZ,             -- set while a password sign-up waits for its email to be confirmed; NULL once the account can log in
   session_version INTEGER NOT NULL DEFAULT 0, -- carried by each session; a password change or reset raises it
   created_at      TIMESTAMPTZ DEFAULT now(),
   updated_at      TIMESTAMPTZ DEFAULT now()
@@ -639,6 +640,7 @@ The dashboard's housekeeping job (`lib/housekeeping`, #92) runs hourly under an 
 | Login attempts (email, IP) | after 24 h |
 | Sessions | once expired |
 | Verification tokens | once used or expired |
+| Sign-ups with an unconfirmed email address | after 24 h (`users.confirm_by`, `lib/auth/email-confirmation.ts`) |
 | Invitations | 1 day after expiry, accepted or not |
 | Revoked API keys | 1 year after revocation (audit trail) |
 | Stripe webhook ids | after 30 days |

@@ -10,6 +10,7 @@ import GitHub from "next-auth/providers/github";
 import Google from "next-auth/providers/google";
 import { beginPasswordAttempt } from "./account-lockout";
 import { YavioAdapter } from "./adapter";
+import { type Activation, activateOrRemind } from "./email-confirmation";
 import { PasswordBusyError, verifyPassword } from "./password";
 import { decodeSession } from "./session-token";
 import { loginSchema } from "./validation";
@@ -17,9 +18,9 @@ import { loginSchema } from "./validation";
 const loginLimiter = new RateLimiter(rateLimitConfigs.authLogin);
 loginLimiter.start();
 
-/** A login that was not checked; the login form tells the user by the code. */
-class LoginNotChecked extends CredentialsSignin {
-  constructor(readonly code: "rate_limited" | "busy") {
+/** A login refused for a reason the login form tells the user, by the code. */
+class LoginRefused extends CredentialsSignin {
+  constructor(readonly code: "rate_limited" | "busy" | Exclude<Activation, "active">) {
     super();
   }
 }
@@ -89,7 +90,7 @@ export const authConfig: NextAuthConfig = {
         const { email, password } = parsed.data;
 
         if (!loginLimiter.consume(clientIpKey(request)).allowed) {
-          throw new LoginNotChecked("rate_limited");
+          throw new LoginRefused("rate_limited");
         }
 
         const attempt = await beginPasswordAttempt(email, clientIp(request));
@@ -105,9 +106,12 @@ export const authConfig: NextAuthConfig = {
         } catch (error) {
           if (!(error instanceof PasswordBusyError)) throw error;
           await attempt.release();
-          throw new LoginNotChecked("busy");
+          throw new LoginRefused("busy");
         }
         await attempt.release();
+
+        const activation = await activateOrRemind(user);
+        if (activation !== "active") throw new LoginRefused(activation);
 
         return {
           id: user.id,

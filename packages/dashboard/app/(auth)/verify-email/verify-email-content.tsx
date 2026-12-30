@@ -2,41 +2,60 @@
 
 import { AuthCard } from "@/components/layout/auth-card";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { ErrorCode } from "@yavio/shared/error-codes";
+import { signIn } from "next-auth/react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { type FormEvent, useState } from "react";
 
 export function VerifyEmailContent() {
-  const searchParams = useSearchParams();
-  const token = searchParams.get("token");
-  const [status, setStatus] = useState<"verifying" | "success" | "error">("verifying");
+  const router = useRouter();
+  const token = useSearchParams().get("token");
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [invalid, setInvalid] = useState(!token);
+  const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (!token) {
-      setStatus("error");
-      return;
+  async function confirm(event: FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/auth/verify-email", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token, password }),
+      });
+      const body = await res.json();
+      if (res.ok) {
+        const login = await signIn("credentials", {
+          email: body.email,
+          password,
+          redirect: false,
+        });
+        router.push(login?.error ? "/login" : "/");
+        return;
+      }
+      if (body.code === ErrorCode.DASHBOARD.INVALID_EMAIL_VERIFICATION_TOKEN) setInvalid(true);
+      setError(body.error ?? "Something went wrong. Please try again.");
+    } catch {
+      setError("Something went wrong. Please try again.");
     }
-
-    fetch(`/api/auth/verify-email?token=${encodeURIComponent(token)}`, { method: "POST" })
-      .then((res) => {
-        setStatus(res.ok ? "success" : "error");
-      })
-      .catch(() => setStatus("error"));
-  }, [token]);
-
-  if (status === "verifying") {
-    return (
-      <AuthCard title="Verifying..." description="Please wait while we verify your email.">
-        <div className="text-center text-sm text-muted-foreground">Loading...</div>
-      </AuthCard>
-    );
+    setBusy(false);
   }
 
-  if (status === "success") {
+  if (invalid) {
     return (
-      <AuthCard title="Email verified" description="Your email has been verified successfully.">
+      <AuthCard
+        title="This link doesn't work"
+        description="It is expired or was already used. If your account isn't active yet, sign in and we'll send you a new one."
+      >
         <Link href="/login">
-          <Button className="w-full">Continue to login</Button>
+          <Button variant="outline" className="w-full">
+            Go to login
+          </Button>
         </Link>
       </AuthCard>
     );
@@ -44,14 +63,36 @@ export function VerifyEmailContent() {
 
   return (
     <AuthCard
-      title="Verification failed"
-      description="The verification link is invalid or expired."
+      title="Confirm your email"
+      description="Enter the password you chose at sign-up to activate your account."
     >
-      <Link href="/login">
-        <Button variant="outline" className="w-full">
-          Back to login
+      <form onSubmit={confirm} className="space-y-4">
+        {error && (
+          <div className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">{error}</div>
+        )}
+        <div className="space-y-2">
+          <div className="flex items-center justify-between">
+            <Label htmlFor="password">Password</Label>
+            <Link href="/forgot-password" className="text-xs text-muted-foreground hover:underline">
+              Forgot password?
+            </Link>
+          </div>
+          <Input
+            id="password"
+            type="password"
+            autoComplete="current-password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            required
+          />
+        </div>
+        <Button type="submit" className="w-full" disabled={busy}>
+          {busy ? "Confirming..." : "Confirm and sign in"}
         </Button>
-      </Link>
+      </form>
+      <p className="mt-4 text-center text-sm text-muted-foreground">
+        Didn't sign up for Yavio? Then close this page.
+      </p>
     </AuthCard>
   );
 }

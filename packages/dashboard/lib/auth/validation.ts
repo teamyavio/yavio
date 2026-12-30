@@ -6,6 +6,8 @@ export const registerSchema = z
     email: z.string().email("Invalid email"),
     password: z.string().min(8, "Password must be at least 8 characters").max(128),
     confirmPassword: z.string(),
+    /** Token of the invitation the sign-up came from. */
+    inviteToken: z.string().max(200).optional(),
   })
   .refine((data) => data.password === data.confirmPassword, {
     message: "Passwords don't match",
@@ -31,6 +33,11 @@ export const resetPasswordSchema = z
     message: "Passwords don't match",
     path: ["confirmPassword"],
   });
+
+export const verifyEmailSchema = z.object({
+  token: z.string().min(1),
+  password: z.string().min(1).max(128),
+});
 
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;

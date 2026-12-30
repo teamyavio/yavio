@@ -55,6 +55,14 @@ vi.mock("drizzle-orm", () => ({
   eq: vi.fn(),
 }));
 
+// Without SMTP; confirming an address is tested against Postgres in
+// email-confirmation.integration.test.ts.
+vi.mock("@/lib/auth/email-confirmation", () => ({
+  deleteExpiredSignUps: vi.fn(),
+  newConfirmBy: vi.fn(),
+  sendConfirmation: vi.fn(),
+}));
+
 vi.mock("@yavio/db/schema", () => ({
   users: { id: "id", email: "email" },
   workspaces: { id: "id" },

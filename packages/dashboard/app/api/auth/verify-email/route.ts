@@ -1,58 +1,54 @@
-import { createHash } from "node:crypto";
 import { authRoute } from "@/lib/auth/auth-route";
-import { getDb } from "@/lib/db";
-import { users, verificationTokens } from "@yavio/db/schema";
+import { confirmPassword, tooManyAttempts } from "@/lib/auth/confirm-password";
+import { confirmEmail, findSignUp } from "@/lib/auth/email-confirmation";
+import { verifyEmailSchema } from "@/lib/auth/validation";
 import { ErrorCode } from "@yavio/shared/error-codes";
-import { and, eq, gt, isNull } from "drizzle-orm";
 import { NextResponse } from "next/server";
 
-export const POST = authRoute("verify-email", "authOther", async (request) => {
-  const url = new URL(request.url);
-  const token = url.searchParams.get("token");
+function invalidLink() {
+  return NextResponse.json(
+    {
+      error: "Invalid or expired token",
+      code: ErrorCode.DASHBOARD.INVALID_EMAIL_VERIFICATION_TOKEN,
+    },
+    { status: 400 },
+  );
+}
 
-  if (!token) {
+/**
+ * Needs the link and the password chosen at sign-up: the link alone would let
+ * the owner of an address activate an account somebody else created with it.
+ */
+export const POST = authRoute("verify-email", "authOther", async (request) => {
+  const parsed = verifyEmailSchema.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) {
     return NextResponse.json(
-      { error: "Token required", code: ErrorCode.DASHBOARD.VALIDATION_FAILED },
+      { error: "Token and password required", code: ErrorCode.DASHBOARD.VALIDATION_FAILED },
       { status: 400 },
     );
   }
+  const { token, password } = parsed.data;
 
-  const db = getDb();
-  const tokenHash = createHash("sha256").update(token).digest("hex");
+  const signUp = await findSignUp(token);
+  if (!signUp?.passwordHash) return invalidLink();
 
-  const [record] = await db
-    .select({ id: verificationTokens.id, userId: verificationTokens.userId })
-    .from(verificationTokens)
-    .where(
-      and(
-        eq(verificationTokens.tokenHash, tokenHash),
-        eq(verificationTokens.type, "email_verification"),
-        isNull(verificationTokens.usedAt),
-        gt(verificationTokens.expiresAt, new Date()),
-      ),
-    )
-    .limit(1);
-
-  if (!record) {
+  const confirmed = await confirmPassword(
+    request,
+    { email: signUp.email, passwordHash: signUp.passwordHash },
+    password,
+  );
+  if (confirmed === "locked") return tooManyAttempts();
+  if (confirmed === "wrong") {
     return NextResponse.json(
       {
-        error: "Invalid or expired token",
-        code: ErrorCode.DASHBOARD.INVALID_EMAIL_VERIFICATION_TOKEN,
+        error: "This isn't the password chosen at sign-up.",
+        code: ErrorCode.DASHBOARD.INVALID_PASSWORD,
       },
       { status: 400 },
     );
   }
 
-  await db.transaction(async (tx) => {
-    await tx
-      .update(users)
-      .set({ emailVerified: true, updatedAt: new Date() })
-      .where(eq(users.id, record.userId));
-    await tx
-      .update(verificationTokens)
-      .set({ usedAt: new Date() })
-      .where(eq(verificationTokens.id, record.id));
-  });
-
-  return NextResponse.json({ message: "Email verified successfully" });
+  if (!(await confirmEmail(token))) return invalidLink();
+  // For the page to sign in with.
+  return NextResponse.json({ message: "Email verified successfully", email: signUp.email });
 });

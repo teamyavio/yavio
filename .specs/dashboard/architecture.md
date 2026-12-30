@@ -107,7 +107,7 @@ Next.js 16 (yavio-dashboard container, port 3000)
 
 | Flow | Method | Details |
 |------|--------|---------|
-| Register | Email + password | Create account → verify email (mandatory) → create default workspace. Users cannot access the dashboard, create workspaces, generate API keys, or ingest events until email is verified. Unverified accounts are auto-deleted after 24 hours. |
+| Register | Email + password | Create account → verify email (mandatory) → create default workspace. Users cannot access the dashboard, create workspaces, generate API keys, or ingest events until email is verified. Unverified accounts are auto-deleted after 24 hours. Signing in with the right password sends a new link (5 mails per sign-up at most). The link opens a page that asks for the password chosen at sign-up, so neither a mail scanner nor the owner of an address somebody else signed up with activates the account. A sign-up from an emailed invitation, and a password reset by email, confirm the address too; an invitation link an admin passes on by hand does not. |
 | Login | Email + password | Session cookie (httpOnly, secure, SameSite=Lax) |
 | OAuth | GitHub, Google | Link to existing account or create new. Auto-create workspace on first login. |
 | Invite | Email link | Invited user clicks link → register or login → auto-join workspace with assigned role |
@@ -298,7 +298,7 @@ Handled by NextAuth.js v5 via the catch-all route handler at `app/api/auth/[...n
 | POST | `/api/auth/register` | None | Create account (email, password, name). Creates default workspace. Sends verification email. |
 | POST | `/api/auth/forgot-password` | None | Send password reset email. Token valid for 1 hour. |
 | POST | `/api/auth/reset-password` | None | Reset password using token from email link. Invalidates token on use. Ends the account's sessions and connected MCP clients. |
-| POST | `/api/auth/verify-email` | None | Verify email address using token from verification email. |
+| POST | `/api/auth/verify-email` | None | Activate a sign-up. Body: `{ token, password }`, the token from the verification email and the password chosen at sign-up. |
 | GET | `/api/auth/invite/[token]` | None | Validate invite token and return workspace info. Used by invite acceptance page. |
 | POST | `/api/auth/invite/[token]/accept` | Session | Accept workspace invitation. The account's email must be the invited one. Adds user to workspace with assigned role. |
 | PATCH | `/api/auth/account` | Session | Update the name, or change the password (current password required). A password change ends the account's other sessions and connected MCP clients. |

@@ -262,12 +262,12 @@ Errors from the `yavio-dashboard` Next.js application. These appear in API respo
 |------|------|---------|-------------|----------|
 | `YAVIO-3000` | 401 | Session expired | Session cookie is missing, invalid, or expired. | Re-authenticate. User is redirected to login. |
 | `YAVIO-3001` | 401 | Invalid credentials | Email/password combination does not match. | Check email and password. |
-| `YAVIO-3002` | 403 | Email not verified | Account exists but email has not been verified. | Check inbox for verification email. Resend if needed. |
+| `YAVIO-3002` | 403 | Email not verified | Account exists but email has not been verified. | Check inbox for the verification email; signing in sends a new one. |
 | `YAVIO-3003` | 403 | Account locked (brute-force) | 10+ failed login attempts within 15 minutes. Account locked for 15 minutes. | Wait for auto-unlock or reset password. |
 | `YAVIO-3004` | 403 | Account locked (escalated) | 25+ failed login attempts within 1 hour. Account locked for 1 hour. User notified via email. | Wait for auto-unlock or reset password. |
 | `YAVIO-3005` | 403 | Account locked (CAPTCHA required) | 50+ failed login attempts within 24 hours. Manual unlock required. | Use email link or reset password to unlock. |
 | `YAVIO-3006` | 400 | Invalid password reset token | Token is malformed, expired (>1 hour), or already used. | Request a new password reset email. |
-| `YAVIO-3007` | 400 | Invalid email verification token | Verification token is malformed, expired, or already used. | Request a new verification email. |
+| `YAVIO-3007` | 400 | Invalid email verification token | Verification token is malformed, expired, or already used. | Sign in to get a new verification email. |
 | `YAVIO-3008` | 400 | Invalid invite token | Workspace invitation token is invalid or expired. | Request a new invitation from the workspace admin. |
 | `YAVIO-3009` | 400 | OAuth error | OAuth flow failed (provider returned an error, state mismatch, or code exchange failed). | Retry the OAuth flow. Check OAuth provider configuration. |
 | `YAVIO-3010` | 403 | CSRF validation failed | CSRF token is missing or does not match. | Reload the page and retry. |

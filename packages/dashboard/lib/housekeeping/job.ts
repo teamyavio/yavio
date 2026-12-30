@@ -8,6 +8,7 @@ import {
   verificationTokens,
 } from "@yavio/db/schema";
 import { and, isNotNull, lt, or, sql } from "drizzle-orm";
+import { deleteExpiredSignUps } from "../auth/email-confirmation";
 import { pruneExpired } from "../oauth/store";
 
 /** Advisory-lock key (stats job 8_502_311_985, erasure worker 8_502_311_986). */
@@ -36,6 +37,7 @@ interface HousekeepingOptions {
  * - invitations a day past expiry, accepted or not (nothing reads accepted ones);
  * - API keys revoked more than a year ago (kept that long for the audit trail);
  * - processed Stripe webhook ids after 30 days (idempotency records only);
+ * - sign-ups whose email address was not confirmed within 24 h;
  * - expired OAuth codes, tokens and unused client registrations (pruneExpired,
  *   which the token endpoint also runs opportunistically).
  *
@@ -114,9 +116,11 @@ export class HousekeepingJob {
     if (report === null) return null;
     // Its own statements; it reads the clock from Postgres.
     await pruneExpired(this.options.db);
-    if (Object.values(report).some((n) => n > 0)) {
-      this.options.logger?.info("[housekeeping] deleted", report);
+    const expired_sign_ups = await deleteExpiredSignUps(this.options.db, { now });
+    const deleted = { ...report, expired_sign_ups };
+    if (Object.values(deleted).some((n) => n > 0)) {
+      this.options.logger?.info("[housekeeping] deleted", deleted);
     }
-    return report;
+    return deleted;
   }
 }

@@ -3,7 +3,7 @@ import { getDb } from "@/lib/db";
 import { sendEmail } from "@/lib/email/send";
 import { renderInvitationEmail } from "@/lib/email/templates/invitation";
 import { getEnv } from "@/lib/env";
-import { generateInviteToken } from "@/lib/invitation/token";
+import { emailedInviteToken, generateInviteToken } from "@/lib/invitation/token";
 import { inviteSchema } from "@/lib/invitation/validation";
 import { invitations, users, workspaceMembers, workspaces } from "@yavio/db/schema";
 import { ErrorCode } from "@yavio/shared/error-codes";
@@ -109,12 +109,17 @@ export const POST = withRole("admin")(async (request: Request, ctx: AuthContext)
 
   const workspaceName = workspace?.name ?? "your workspace";
   const inviterName = inviter?.name ?? inviter?.email ?? "A teammate";
-  const inviteUrl = `${getEnv().APP_URL}/invite/${raw}`;
+  const urlWith = (token: string) => `${getEnv().APP_URL}/invite/${token}`;
 
   const emailSent = await sendEmail(
     email,
     `You've been invited to join ${workspaceName} on Yavio`,
-    renderInvitationEmail({ workspaceName, inviterName, inviteUrl, role }),
+    renderInvitationEmail({
+      workspaceName,
+      inviterName,
+      inviteUrl: urlWith(emailedInviteToken(raw)),
+      role,
+    }),
   );
 
   return NextResponse.json(
@@ -123,7 +128,7 @@ export const POST = withRole("admin")(async (request: Request, ctx: AuthContext)
       emailSent,
       // Fall back to returning the link when email delivery isn't configured,
       // so an admin can still share it manually. Omitted once email works.
-      ...(emailSent ? {} : { inviteUrl }),
+      ...(emailSent ? {} : { inviteUrl: urlWith(raw) }),
     },
     { status: 201 },
   );
