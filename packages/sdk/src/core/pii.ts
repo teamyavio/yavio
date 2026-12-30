@@ -2,14 +2,15 @@
  * Client-side best-effort PII stripping.
  *
  * Recursively walks all string values and replaces patterns matching
- * common PII: emails, IBANs, credit cards, SSNs, phone numbers. The
+ * common PII (emails, IBANs, credit cards, SSNs, phone numbers) and
+ * credentials (by field name and by shape). The
  * string-level rules live in @yavio/shared/pii (#182), shared with the
  * ingestion API's authoritative stripper and bundled into this package, so
  * the published SDK gains no dependency. Not configurable. Defense-in-depth
  * layer (the ingestion API strips again).
  */
 
-import { stripPiiString } from "@yavio/shared/pii";
+import { redactSecretField, stripPiiString } from "@yavio/shared/pii";
 
 /**
  * How much repeated content one walk keeps, in characters (keys and strings;
@@ -65,7 +66,7 @@ export function stripPii<T>(data: T): T {
     const result: Record<string, unknown> = {};
     for (const [key, val] of Object.entries(value)) {
       chars += key.length;
-      result[key] = walk(val);
+      result[key] = walk(redactSecretField(key, val).value);
     }
     return result;
   }

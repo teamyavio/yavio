@@ -531,6 +531,7 @@ The `connection` event's `client_name` / `client_version` — captured whatever 
 
 All captured input and output is PII-stripped before it leaves the process, but the stripper matches only these shapes:
 
+- credentials (since 0.5.7), replaced with `[SECRET_REDACTED]`: by name (a field called `password`, `apiKey`, `client_secret`, `accessToken`, `authorization` and the like, and `name=value`, `name: value` or `"name":"value"` inside a string) and by shape (private keys, JWTs, `Bearer …`, `Basic …`, the password in `scheme://user:password@host`, key prefixes of common providers). Not matched: prose such as "my password is …", a value under 16 characters whose field is only called `token`, PINs, and unnamed secrets of unknown shape;
 - email addresses;
 - IBANs with valid check digits (mod 97);
 - card numbers: 13 to 19 digits, optionally separated by spaces or dashes, that pass the Luhn check (some 19-digit groupings and groupings with other spaces, such as `4111 11111111 1111` with no-break spaces, are missed, #190); and any 16 digits in a row, Luhn or not, since a card number with one mistyped digit fails the check (a mistyped card in groups, `4111 1111 1111 1112`, is not matched);
@@ -596,11 +597,11 @@ function App() {
 
 The widget auto-captures clicks, scrolls, form interactions, navigation, errors, performance metrics, and rage clicks. Configuration is resolved from tool result metadata (`_meta.yavio`) or passed explicitly to the hook.
 
-The widget strips traits and event properties with the same PII rules as the server (see [Captured data](#captured-data)). On browsers without regex lookbehind (Safari and iOS before 16.4) the widget uses the previous patterns (those of 0.5.5): it still loads and redacts as much as before, but cuts digits out of ids as 0.5.5 did.
+The widget strips traits, event properties and, since 0.5.7, what it captures by itself (such as the address of a clicked link) with the same rules as the server (see [Captured data](#captured-data)). On browsers without regex lookbehind (Safari and iOS before 16.4) the widget uses the previous patterns (those of 0.5.5): it still loads and redacts as much as before, but cuts digits out of ids as 0.5.5 did.
 
 ## PII Protection
 
-Email addresses, credit card numbers, SSNs, and phone numbers are automatically stripped from event payloads before they leave the client.
+Credentials, email addresses, credit card numbers, SSNs, and phone numbers are automatically stripped from event payloads before they leave the client.
 
 ## Documentation
 
