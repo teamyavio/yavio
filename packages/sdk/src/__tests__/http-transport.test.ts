@@ -167,6 +167,52 @@ describe("HttpTransport", () => {
     warnSpy.mockRestore();
   });
 
+  it("retries on 408 like a 5xx: backoff, Retry-After, and the retry limit (#202)", async () => {
+    const answer = (status: number, retryAfter: string | null = null) => ({
+      status,
+      headers: { get: (name: string) => (name === "Retry-After" ? retryAfter : null) },
+      json: () => ({}),
+    });
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(answer(408))
+      .mockResolvedValueOnce(answer(408, "5"))
+      .mockResolvedValueOnce(answer(200))
+      .mockResolvedValue(answer(408));
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const transport = new HttpTransport({
+      endpoint: "http://test/v1/events",
+      apiKey: "yav_test",
+      sdkVersion: "0.0.1",
+      maxRetries: 2,
+      fetch,
+    });
+    transport.send([fakeEvent()]);
+    const delivered = transport.flush();
+
+    await vi.advanceTimersByTimeAsync(1_000); // the backoff
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(warnSpy).toHaveBeenCalledWith("[YAVIO-1200] Request timeout 408, retry 1/2");
+    await vi.advanceTimersByTimeAsync(4_999);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(1); // the Retry-After
+    await delivered;
+    expect(fetch).toHaveBeenCalledTimes(3);
+    expect(transport.lostEvents()).toBe(0);
+
+    transport.send([fakeEvent()]);
+    const givenUp = transport.flush();
+    await vi.advanceTimersByTimeAsync(1_000 + 2_000);
+    await givenUp;
+    expect(fetch).toHaveBeenCalledTimes(6);
+    expect(transport.lostEvents()).toBe(1);
+    expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining("YAVIO-1201"));
+    warnSpy.mockRestore();
+    errorSpy.mockRestore();
+  });
+
   it("stops permanently on 401", async () => {
     const fetch = createMockFetch(401);
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});

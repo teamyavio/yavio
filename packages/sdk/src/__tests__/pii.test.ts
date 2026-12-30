@@ -88,6 +88,34 @@ describe("stripPii", () => {
     expect(result[0]).toBe("[EMAIL_REDACTED]");
     expect(result[1]).toBe("[Circular]");
   });
+
+  it("strips and keeps a shared, non-circular reference at every place it occurs (#194)", () => {
+    const contact = { city: "Berlin", email: "user@test.com" };
+    const stripped = { city: "Berlin", email: "[EMAIL_REDACTED]" };
+    expect(stripPii({ from: contact, to: contact, all: [contact, { contact }] })).toEqual({
+      from: stripped,
+      to: stripped,
+      all: [stripped, { contact: stripped }],
+    });
+  });
+
+  it("tells a cycle from a shared reference to the object it runs through (#194)", () => {
+    const node: Record<string, unknown> = { name: "a" };
+    node.self = node;
+    const stripped = { name: "a", self: "[Circular]" };
+    expect(stripPii({ first: node, second: node })).toEqual({ first: stripped, second: stripped });
+  });
+
+  it("bounds what shared references add to the event (#194)", () => {
+    // 40 levels that each reference the next one twice: 2^40 leaves written out.
+    let level: unknown = { email: "user@test.com" };
+    for (let i = 0; i < 40; i++) level = { a: level, b: level };
+    const json = JSON.stringify(stripPii(level));
+    expect(json.length).toBeLessThan(1_000_000);
+    expect(json).toContain("[EMAIL_REDACTED]");
+    expect(json).toContain("[Repeated]");
+    expect(json).not.toContain("user@test.com");
+  });
 });
 
 describe("IBAN (#90)", () => {

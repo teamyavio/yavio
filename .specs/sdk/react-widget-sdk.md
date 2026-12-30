@@ -100,7 +100,7 @@ const yavio = useYavio(config ?? undefined);
 - **Singleton pattern:** First `useYavio()` call initializes a module-level singleton (event buffer, flush timer, teardown listeners). Subsequent calls in child components return the same instance. The widget uses the server's `session_id` (read from `window.__YAVIO__.sessionId`) for all outgoing events, so server and widget events share the same session. The `trace_id` handles finer-grained correlation between a specific tool call and its widget. See [server-sdk.md Section 3.7](server-sdk.md#37-session-lifecycle) for the full session model.
 - **Event buffer:** Events are collected in memory and flushed every 5 seconds or when the buffer reaches 20 events, whichever comes first.
 - **Flush on teardown:** Uses `navigator.sendBeacon()` on `visibilitychange` and page unload to ensure events are delivered even when the widget is closing.
-- **Retry logic:** Failed HTTP requests are retried up to 3 times with exponential backoff (1s, 2s, 4s). A `401 Unauthorized` response (expired or invalid JWT) stops retrying immediately.
+- **Retry logic:** Failed HTTP requests are retried up to 3 times with exponential backoff (1s, 2s, 4s): network errors, 5xx, `429` and, since 0.5.7, `408` (#202); a readable `Retry-After` on a `429` or `408` replaces the backoff. A `401 Unauthorized` response (expired or invalid JWT) stops retrying immediately.
 - **Offline tolerance:** If the ingestion API is unreachable, events accumulate in the buffer (up to 200 max). Oldest events are dropped if the buffer overflows.
 - **Authentication:** Every HTTP request includes `Authorization: Bearer <widgetJwt>` header. The JWT is a short-lived token (15 min) minted by the server-side proxy — the project API key never reaches the widget.
 

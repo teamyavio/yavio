@@ -145,6 +145,43 @@ describe("WidgetTransport", () => {
     expect(fetch).toHaveBeenCalledTimes(3);
   });
 
+  it("retries on 408 with backoff, or after its Retry-After (#202)", async () => {
+    const answer = (status: number, retryAfter: string | null = null) => ({
+      status,
+      headers: { get: (name: string) => (name === "Retry-After" ? retryAfter : null) },
+    });
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(answer(408))
+      .mockResolvedValueOnce(answer(408, "5"))
+      .mockResolvedValue(answer(200));
+
+    const transport = new WidgetTransport(mockConfig(), fetch);
+    transport.send([fakeEvent()]);
+    const flushPromise = transport.flush();
+
+    await vi.advanceTimersByTimeAsync(1_000); // the backoff
+    expect(fetch).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(4_999);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(1); // the Retry-After
+    await flushPromise;
+    expect(fetch).toHaveBeenCalledTimes(3);
+  });
+
+  it("gives up on 408 after the last retry (#202)", async () => {
+    const fetch = vi.fn().mockResolvedValue({ status: 408, headers: { get: () => null } });
+
+    const transport = new WidgetTransport(mockConfig(), fetch);
+    transport.send([fakeEvent()]);
+    const flushPromise = transport.flush();
+
+    await vi.advanceTimersByTimeAsync(1_000 + 2_000 + 4_000);
+    await flushPromise;
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(fetch).toHaveBeenCalledTimes(4);
+  });
+
   it("retries on network errors", async () => {
     let callCount = 0;
     const fetch = vi.fn().mockImplementation(() => {
