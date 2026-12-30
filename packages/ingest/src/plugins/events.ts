@@ -13,6 +13,7 @@ import {
   type ValidationResult,
   validateBatch,
 } from "../lib/schema-validator.js";
+import { asWidgetEvents, refuseForWidgetToken } from "../lib/widget-events.js";
 import { authenticateBodyToken, authenticateHeader } from "./auth.js";
 import {
   type ChargeOptions,
@@ -174,8 +175,10 @@ function registerEventsRoute(app: FastifyInstance, opts: EventsPluginOptions): v
         throw new YavioError(ErrorCode.INGEST.BATCH_TOO_LARGE, "Batch exceeds 500KB limit", 413);
       }
 
-      // 3. Schema validation → partition valid/invalid
-      const validation = validateBatch(request.body);
+      // 3. Schema validation → partition valid/invalid. A widget token can
+      //    only send the event types a widget has (widget-events.ts).
+      const isWidget = ctx.source === "jwt";
+      const validation = validateBatch(request.body, isWidget ? refuseForWidgetToken : undefined);
 
       // A batch over the cap is rejected whole, with the one cap error
       if (validation.overCap !== undefined) {
@@ -222,7 +225,9 @@ function registerEventsRoute(app: FastifyInstance, opts: EventsPluginOptions): v
       }
 
       // 4. Field size limits → per-event warnings/rejections
-      const fieldResult = enforceFieldLimits(validation.valid);
+      const fieldResult = enforceFieldLimits(
+        isWidget ? asWidgetEvents(validation.valid, ctx) : validation.valid,
+      );
 
       if (fieldResult.warnings.length > 0) {
         for (const w of fieldResult.warnings) {

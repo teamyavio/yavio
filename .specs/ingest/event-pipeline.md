@@ -148,7 +148,8 @@ For widget requests authenticated with a JWT:
 
 1. **Decode & verify signature** using the internal `JWT_SECRET`
 2. **Check expiry** — reject if `exp < now()`
-3. **Extract claims** — `pid` (project_id), `wid` (workspace_id), `sid` (session_id)
+3. **Extract claims** — `pid` (project_id), `wid` (workspace_id), `tid` (trace_id), `sid` (session_id)
+4. **Scope the events** (`packages/ingest/src/lib/widget-events.ts`) — a widget token sends `step`, `track`, `conversion`, `identify` and the types the React SDK captures (`widget_*` except `widget_response`). Any other type is rejected on its own, like an event that fails validation (207, or 400 when none is left). `source` is stored as `widget` and `session_id` as the token's `sid`, whatever the event says. API keys send every type as it is.
 
 JWT verification is purely cryptographic (no database query needed), making it faster than API key resolution for widget traffic.
 

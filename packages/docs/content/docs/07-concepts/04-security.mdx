@@ -79,6 +79,12 @@ A widget beacon (`navigator.sendBeacon` cannot set headers) carries its JWT in a
 
 Every event in a widget JWT batch must have a `traceId` matching the JWT's `tid` claim. The ingestion API rejects the entire batch if any event has a mismatched trace ID.
 
+### Widget Event Scoping
+
+A widget JWT sends the events a widget has: `step`, `track`, `conversion`, `identify`, and what the React SDK captures by itself, such as `widget_render` or `widget_click`. Events that describe the server, such as `tool_call` or `tool_discovery`, need the project API key and are rejected. Events sent with a widget JWT are always stored as widget events of the session the JWT was issued for.
+
+A widget runs in the user's browser, so treat the values it reports, such as a conversion amount or a user ID, as reported by the user. Send what has to be reliable from your server.
+
 ## Rate Limiting
 
 | Scope | Limit | Purpose |
