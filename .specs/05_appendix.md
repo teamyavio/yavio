@@ -35,7 +35,6 @@
 | shadcn/ui | UI components | Accessible, composable components. Not a dependency — copied into project. |
 | zod | Validation | Schema validation for API routes and forms. |
 | nodemailer | Email transport | SMTP-based email sending. Industry standard for Node.js. Configured via env vars (`SMTP_HOST`, etc.). See [dashboard/architecture.md §7.11](./dashboard/architecture.md#711-email-sending). |
-| @react-email/components | Email templates | React components for email HTML. Templates rendered to HTML via `@react-email/render`. |
 
 ### 12.1.5 Observability (All Services)
 

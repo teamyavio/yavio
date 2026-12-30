@@ -148,6 +148,34 @@ describe("client metadata document validation (via dev loopback fetch)", () => {
     await expect(fetchClientMetadata(clientId)).rejects.toMatchObject({ error: "invalid_client" });
   });
 
+  it("accepts a client that prefers private_key_jwt but also supports none (ChatGPT)", async () => {
+    const clientId = `${origin}/client.json`;
+    document = {
+      client_id: clientId,
+      client_name: "ChatGPT",
+      redirect_uris: ["https://chatgpt.com/connector_platform_oauth_redirect"],
+      token_endpoint_auth_method: "private_key_jwt",
+      token_endpoint_auth_methods_supported: ["none", "private_key_jwt"],
+    };
+    const metadata = await fetchClientMetadata(clientId);
+    expect(metadata.clientName).toBe("ChatGPT");
+  });
+
+  it("rejects private_key_jwt when none is not listed as supported", async () => {
+    const clientId = `${origin}/client.json`;
+    const base = {
+      client_id: clientId,
+      redirect_uris: ["https://x.example/cb"],
+      token_endpoint_auth_method: "private_key_jwt",
+    };
+    for (const supported of [undefined, ["private_key_jwt"], "none"]) {
+      document = { ...base, token_endpoint_auth_methods_supported: supported };
+      await expect(fetchClientMetadata(clientId)).rejects.toMatchObject({
+        error: "invalid_client",
+      });
+    }
+  });
+
   it("maps non-200 responses and invalid JSON to invalid_client (DCR fallback signal)", async () => {
     const clientId = `${origin}/client.json`;
     statusCode = 404;

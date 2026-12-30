@@ -13,7 +13,7 @@ A tool that answers the model with `{ isError: true, content: [{ type: "text", t
 | handler returns (any result) | `status: "success"`, `isError` survives only inside `output_content` |
 | handler throws | `status: "error"`, `error_category: "unknown"`, `error_message` from the exception |
 
-Consequences, measured 2026-08-26: *an integration*: 497 tool_calls, 59 with `output_content.isError = true`, all `status = success`; *a second integration*: 14 of 68 (a 21 % error rate shown as 0 %); *a third integration*: 4 542 calls with `outputValues: false`, where the flag is not even recorded today. Dashboard error rate **0 %** everywhere, `get_errors` empty. Every dashboard number derived from `status` (`lib/queries/overview.ts`, `tool-detail.ts`, `errors.ts`, MCP `get_errors`) is blind to the errors the model actually sees.
+Consequences, seen in production on 2026-08-26: calls with `output_content.isError = true` are stored with `status = success`, and with `outputValues: false` the flag is not even recorded today. Dashboard error rate **0 %** everywhere, `get_errors` empty. Every dashboard number derived from `status` (`lib/queries/overview.ts`, `tool-detail.ts`, `errors.ts`, MCP `get_errors`) is blind to the errors the model actually sees.
 
 ## Decision
 

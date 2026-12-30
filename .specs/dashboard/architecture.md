@@ -38,7 +38,7 @@ Next.js 16 (yavio-dashboard container, port 3000)
   ├─ Auth (NextAuth.js v5)    → Session management, OAuth, email+password
   └─ lib/
       ├─ auth/                → NextAuth.js config, session helpers
-      ├─ email/               → Nodemailer transport + React Email templates (see §7.11)
+      ├─ email/               → Nodemailer transport + HTML string templates (see §7.11)
       ├─ clickhouse/          → ClickHouse query client (injects SQL_workspace_id/SQL_project_id settings per query; see storage-layer.md §5.1.8)
       ├─ db/                  → PostgreSQL client (Drizzle ORM) + withRLS() transaction wrapper (see storage-layer.md §5.2.10)
       ├─ queries/             → Analytics query builders (ClickHouse SQL)
@@ -509,7 +509,7 @@ All email-sending functions check `if (!transporter)` before attempting to send 
 
 ### 7.11.2 Templates
 
-Email templates are built with **React Email** (`@react-email/components`) as React components, rendered to HTML via `@react-email/render`. Templates live in `lib/email/templates/`.
+Email templates are plain functions that return an HTML string and escape their values with `escapeHtml()`. Templates live in `lib/email/templates/`.
 
 | Template | Trigger | Content |
 |----------|---------|---------|

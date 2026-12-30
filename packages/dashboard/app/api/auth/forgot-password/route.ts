@@ -1,13 +1,31 @@
-import { createHash, randomBytes } from "node:crypto";
+import { requestPasswordReset } from "@/lib/auth/password-reset";
 import { forgotPasswordSchema } from "@/lib/auth/validation";
-import { getDb } from "@/lib/db";
-import { users, verificationTokens } from "@yavio/db/schema";
+import { isEmailConfigured } from "@/lib/email/transport";
+import { rateLimitConfigs } from "@/lib/rate-limit/config";
+import { RateLimiter } from "@/lib/rate-limit/rate-limiter";
+import { clientIp } from "@/lib/security/client-ip";
 import { ErrorCode } from "@yavio/shared/error-codes";
-import { eq } from "drizzle-orm";
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
+
+const limiter = new RateLimiter(rateLimitConfigs.authLogin);
+limiter.start();
 
 export async function POST(request: Request) {
-  const body = await request.json();
+  const limit = limiter.consume(clientIp(request));
+  if (!limit.allowed) {
+    return NextResponse.json(
+      {
+        error: "Too many requests. Please wait a minute and try again.",
+        code: ErrorCode.DASHBOARD.AUTH_ROUTE_RATE_LIMITED,
+      },
+      {
+        status: 429,
+        headers: { "Retry-After": String(Math.ceil(limit.retryAfterMs / 1000)) },
+      },
+    );
+  }
+
+  const body = await request.json().catch(() => null);
   const parsed = forgotPasswordSchema.safeParse(body);
 
   if (!parsed.success) {
@@ -17,33 +35,29 @@ export async function POST(request: Request) {
     );
   }
 
-  const { email } = parsed.data;
-  const db = getDb();
-
-  // Always return success to prevent email enumeration
-  const [user] = await db
-    .select({ id: users.id })
-    .from(users)
-    .where(eq(users.email, email))
-    .limit(1);
-
-  if (user) {
-    const rawToken = randomBytes(32).toString("hex");
-    const tokenHash = createHash("sha256").update(rawToken).digest("hex");
-
-    await db.insert(verificationTokens).values({
-      userId: user.id,
-      tokenHash,
-      type: "password_reset",
-      expiresAt: new Date(Date.now() + 60 * 60 * 1000), // 1 hour
-    });
-
-    // TODO: Send email with reset link containing rawToken
-    // For now, log in non-production
-    if (process.env.NODE_ENV !== "production") {
-      console.log(`Password reset token for ${email}: ${rawToken}`);
-    }
+  // Says nothing about the account, so it is safe to report. Outside
+  // production the link is logged instead (requestPasswordReset).
+  if (!isEmailConfigured() && process.env.NODE_ENV === "production") {
+    return NextResponse.json(
+      {
+        error: "Email isn't configured on this server, so no reset link can be sent.",
+        code: ErrorCode.DASHBOARD.EMAIL_NOT_CONFIGURED,
+      },
+      { status: 503 },
+    );
   }
+
+  // The lookup and the send run after the response: neither the body nor the
+  // response time tells the caller whether the account exists. A failed send
+  // is logged by sendEmail and cannot be reported here for the same reason.
+  const { email } = parsed.data;
+  after(async () => {
+    try {
+      await requestPasswordReset(email);
+    } catch (error) {
+      console.error("[auth] password reset request failed:", error);
+    }
+  });
 
   return NextResponse.json({ message: "If an account exists, a reset link was sent." });
 }

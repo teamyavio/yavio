@@ -47,7 +47,7 @@ const DEFAULT_CAPTURE: ResolvedCaptureConfig = {
  *
  * Note what is deliberately NOT here: the old "Never include credentials or
  * personal data" clause. It was not doing the job — captured intents contained
- * "€2,500 monthly income" and "€10,000 investment" with that sentence in place.
+ * stated incomes and investment amounts with that sentence in place.
  *
  * Be clear about what that does and does not imply. It says the model-level
  * deterrent was ineffective; it does NOT say the downstream layer covers the
