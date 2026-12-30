@@ -32,7 +32,7 @@ services:
 
   clickhouse:
     # CI reads this tag for its ClickHouse service containers (ci.yml, detect).
-    image: clickhouse/clickhouse-server:26.8.26.12
+    image: clickhouse/clickhouse-server:26.8.72.6
     environment:
       CLICKHOUSE_PASSWORD: test
       CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: 1
@@ -42,6 +42,7 @@ services:
       - /var/lib/clickhouse
     volumes:
       - ./packages/db/clickhouse/config.d/system-logs.xml:/etc/clickhouse-server/config.d/yavio-system-logs.xml:ro
+      - ./packages/db/clickhouse/config.d/background-tasks.xml:/etc/clickhouse-server/config.d/yavio-background-tasks.xml:ro
     healthcheck:
       test: ["CMD", "clickhouse-client", "--password", "test", "--query", "SELECT 1"]
       interval: 3s

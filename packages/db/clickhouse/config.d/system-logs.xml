@@ -19,7 +19,7 @@
   rename the old table to <name>_N and create a new one. Drop the leftovers
   after a deploy that changes it; see the ClickHouse upgrade procedure (#95).
 
-  Checked against clickhouse/clickhouse-server:26.8.26.12 by
+  Checked against clickhouse/clickhouse-server:26.8.72.6 by
   packages/db/src/__tests__/ch-system-logs.test.ts.
 -->
 <clickhouse>

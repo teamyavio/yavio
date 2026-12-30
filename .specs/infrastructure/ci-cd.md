@@ -532,7 +532,7 @@ services:
       - /var/lib/postgresql/data  # RAM-backed for speed
 
   clickhouse:
-    image: clickhouse/clickhouse-server:26.8.26.12
+    image: clickhouse/clickhouse-server:26.8.72.6
     ports:
       - "8123:8123"
     tmpfs:

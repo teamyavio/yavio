@@ -165,6 +165,7 @@ jobs:
         run: |
           docker run -d --name ch-config -p 8125:8123 -e CLICKHOUSE_PASSWORD=test \
             -v "$PWD/packages/db/clickhouse/config.d/system-logs.xml:/etc/clickhouse-server/config.d/yavio-system-logs.xml:ro" \
+            -v "$PWD/packages/db/clickhouse/config.d/background-tasks.xml:/etc/clickhouse-server/config.d/yavio-background-tasks.xml:ro" \
             "${{ needs.detect.outputs.clickhouse_image }}"
           for i in $(seq 1 60); do
             curl -sf -u default:test "http://localhost:8125/?query=SELECT%201" >/dev/null && exit 0

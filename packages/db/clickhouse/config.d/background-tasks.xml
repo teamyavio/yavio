@@ -1,0 +1,19 @@
+<!--
+  How soon ClickHouse resumes a delete, mounted into the clickhouse service by
+  docker-compose.yml.
+
+  ALTER TABLE ... DELETE rewrites a table part by part in the background. On a
+  server with little memory (a pool of 3 threads at 4 GB) ClickHouse starts two
+  parts at a time and leaves the rest to its next look at the table. The pause
+  before that look grows while a table has nothing to do, up to 10 minutes by
+  default. The statistics tables are idle all day and have one part per month,
+  so erasing one tenant (the dashboard's erasure worker) took hours.
+
+  At most 5 seconds between two looks. A look at an idle table costs next to
+  nothing.
+
+  Read at server start only: restart ClickHouse after changing it.
+-->
+<clickhouse>
+    <background_processing_pool_task_sleep_seconds_when_no_work_max>5</background_processing_pool_task_sleep_seconds_when_no_work_max>
+</clickhouse>

@@ -60,3 +60,27 @@ describe("system-log config (#92)", () => {
     }
   });
 });
+
+describe("background-task config", () => {
+  const FILE = "packages/db/clickhouse/config.d/background-tasks.xml";
+
+  it("limits the pause between two steps of a delete to a few seconds", () => {
+    const max = read(FILE).match(
+      /<background_processing_pool_task_sleep_seconds_when_no_work_max>(\d+)</,
+    )?.[1];
+    expect(Number(max)).toBeGreaterThan(0);
+    expect(Number(max)).toBeLessThanOrEqual(10);
+  });
+
+  it("is mounted by both compose files and in CI", () => {
+    for (const rel of [
+      "docker-compose.yml",
+      "docker-compose.test.yml",
+      ".github/workflows/ci.yml",
+    ]) {
+      expect(read(rel)).toContain(
+        `${FILE}:/etc/clickhouse-server/config.d/yavio-background-tasks.xml:ro`,
+      );
+    }
+  });
+});
