@@ -1,8 +1,8 @@
-import { createHash } from "node:crypto";
 import { hashPassword } from "@/lib/auth/password";
+import { hashResetToken } from "@/lib/auth/password-reset";
 import { resetPasswordSchema } from "@/lib/auth/validation";
 import { getDb } from "@/lib/db";
-import { users, verificationTokens } from "@yavio/db/schema";
+import { loginAttempts, users, verificationTokens } from "@yavio/db/schema";
 import { ErrorCode } from "@yavio/shared/error-codes";
 import { and, eq, gt, isNull } from "drizzle-orm";
 import { NextResponse } from "next/server";
@@ -20,7 +20,7 @@ export async function POST(request: Request) {
 
   const { token, password } = parsed.data;
   const db = getDb();
-  const tokenHash = createHash("sha256").update(token).digest("hex");
+  const tokenHash = hashResetToken(token);
 
   const [record] = await db
     .select({ id: verificationTokens.id, userId: verificationTokens.userId })
@@ -44,16 +44,39 @@ export async function POST(request: Request) {
 
   const passwordHash = await hashPassword(password);
 
-  await db.transaction(async (tx) => {
-    await tx
-      .update(users)
-      .set({ passwordHash, updatedAt: new Date() })
-      .where(eq(users.id, record.userId));
-    await tx
+  const done = await db.transaction(async (tx) => {
+    // Claims the token: of two concurrent requests with one link, only the
+    // first finds it unused. The account's other open links die with it.
+    const claimed = await tx
       .update(verificationTokens)
       .set({ usedAt: new Date() })
-      .where(eq(verificationTokens.id, record.id));
+      .where(
+        and(
+          eq(verificationTokens.userId, record.userId),
+          eq(verificationTokens.type, "password_reset"),
+          isNull(verificationTokens.usedAt),
+        ),
+      )
+      .returning({ id: verificationTokens.id });
+    if (!claimed.some((row) => row.id === record.id)) return false;
+
+    const [user] = await tx
+      .update(users)
+      .set({ passwordHash, updatedAt: new Date() })
+      .where(eq(users.id, record.userId))
+      .returning({ email: users.email });
+    // The failed logins that led here would keep the account locked, and the
+    // login page would call the new password wrong.
+    if (user) await tx.delete(loginAttempts).where(eq(loginAttempts.email, user.email));
+    return true;
   });
+
+  if (!done) {
+    return NextResponse.json(
+      { error: "Invalid or expired token", code: ErrorCode.DASHBOARD.INVALID_PASSWORD_RESET_TOKEN },
+      { status: 400 },
+    );
+  }
 
   return NextResponse.json({ message: "Password reset successfully" });
 }

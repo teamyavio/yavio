@@ -2,8 +2,12 @@ import nodemailer, { type Transporter } from "nodemailer";
 
 let transporter: Transporter | null = null;
 
+export function isEmailConfigured(): boolean {
+  return Boolean(process.env.SMTP_HOST);
+}
+
 export function getTransporter(): Transporter | null {
-  if (!process.env.SMTP_HOST) return null;
+  if (!isEmailConfigured()) return null;
 
   if (!transporter) {
     transporter = nodemailer.createTransport({
