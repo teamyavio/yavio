@@ -270,3 +270,50 @@ describe("a W3C traceparent (#173)", () => {
     },
   );
 });
+
+describe("credentials", () => {
+  it("redacts them by field name at any depth, by shape and inside JSON text", () => {
+    const event = {
+      input_values: { user: "max", password: "hunter2", login: { api_key: "abc", retries: 3 } },
+      output_content: { content: [{ type: "text", text: '{"access_token":"abc","ok":true}' }] },
+      metadata: { href: "https://x.test/?a=1&refresh_token=abc" },
+    };
+    expect(stripPii([event])).toEqual({
+      result: [
+        {
+          input_values: {
+            user: "max",
+            password: "[SECRET_REDACTED]",
+            login: { api_key: "[SECRET_REDACTED]", retries: 3 },
+          },
+          output_content: {
+            content: [{ type: "text", text: '{"access_token":"[SECRET_REDACTED]","ok":true}' }],
+          },
+          metadata: { href: "https://x.test/?a=1&refresh_token=[SECRET_REDACTED]" },
+        },
+      ],
+      piiDetected: true,
+    });
+  });
+
+  it("keeps the fields that describe arguments by name, and still scans their strings", () => {
+    const event = {
+      input_keys: { password: true },
+      input_types: { password: "string", token: "string" },
+      input_schema: {
+        properties: { password: { type: "string", default: "user@example.com" } },
+        dependentRequired: { password: ["user"] },
+      },
+    };
+    const { result } = stripPii([event]);
+    expect(result).toEqual([
+      {
+        ...event,
+        input_schema: {
+          ...event.input_schema,
+          properties: { password: { type: "string", default: "[EMAIL_REDACTED]" } },
+        },
+      },
+    ]);
+  });
+});

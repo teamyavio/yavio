@@ -118,6 +118,36 @@ describe("stripPii", () => {
   });
 });
 
+describe("credentials", () => {
+  it("redacts them by field name, by shape and inside JSON text", () => {
+    const input = {
+      user: "max",
+      password: "hunter2",
+      config: { apiKey: "abc", retries: 3 },
+      content: [
+        { type: "text", text: JSON.stringify({ city: "Berlin", client_secret: "s3cr3t" }) },
+      ],
+      header: `Bearer ${"a1".repeat(12)}`,
+    };
+    expect(stripPii(input)).toEqual({
+      user: "max",
+      password: "[SECRET_REDACTED]",
+      config: { apiKey: "[SECRET_REDACTED]", retries: 3 },
+      content: [{ type: "text", text: '{"city":"Berlin","client_secret":"[SECRET_REDACTED]"}' }],
+      header: "Bearer [SECRET_REDACTED]",
+    });
+  });
+
+  it("redacts a shared array under a credential's name only there", () => {
+    const words = ["alpha", "beta"];
+    expect(stripPii({ words, passwords: words, again: words })).toEqual({
+      words,
+      passwords: ["[SECRET_REDACTED]", "[SECRET_REDACTED]"],
+      again: words,
+    });
+  });
+});
+
 describe("IBAN (#90)", () => {
   it.each(["DE89370400440532013000", "DE89 3704 0044 0532 0130 00", "GB82 WEST 1234 5698 7654 32"])(
     "redacts the whole IBAN %s",

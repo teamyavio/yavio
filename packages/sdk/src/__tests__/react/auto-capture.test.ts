@@ -154,6 +154,24 @@ describe("initAutoCapture", () => {
     document.body.removeChild(link);
   });
 
+  it("redacts credentials and PII in a clicked link", () => {
+    cleanup = initAutoCapture(mockConfig(), enqueue);
+
+    const link = document.createElement("a");
+    link.href = "https://external.com/reset?lang=de&access_token=abc123&to=user@example.com";
+    link.textContent = "Reset for user@example.com";
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+
+    const meta = captured.find((e) => e.event_type === "widget_link_click")?.metadata;
+    expect(meta).toEqual({
+      href: "https://external.com/reset?lang=de&access_token=[SECRET_REDACTED]&to=[EMAIL_REDACTED]",
+      link_text: "Reset for [EMAIL_REDACTED]",
+      is_external: true,
+    });
+  });
+
   it("emits widget_focus on window blur", () => {
     cleanup = initAutoCapture(mockConfig(), enqueue);
 
