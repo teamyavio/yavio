@@ -48,9 +48,9 @@ yavio-platform/
 │   │   │   └── api/            # Next.js API routes (app-level)
 │   │   ├── lib/                # Shared utilities
 │   │   │   ├── auth/           # NextAuth.js v5 config
-│   │   │   ├── email/          # Nodemailer transport + React Email templates
+│   │   │   ├── email/          # Nodemailer transport + HTML string templates
 │   │   │   │   ├── transport.ts    # Nodemailer SMTP transporter (from env vars)
-│   │   │   │   └── templates/      # React Email templates (verification, reset, invite, lockout)
+│   │   │   │   └── templates/      # HTML string templates (verification, reset, invite, lockout)
 │   │   │   ├── clickhouse/     # ClickHouse query client
 │   │   │   ├── db/             # PostgreSQL client (Drizzle/Prisma)
 │   │   │   └── queries/        # Analytics query builders
