@@ -13,12 +13,14 @@ concurrency:
 
 permissions:
   contents: read
-  pull-requests: write
 
 jobs:
   # ── Change Detection ───────────────────────────────────────────────
   detect:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read # paths-filter lists the PR's files
     outputs:
       shared: ${{ steps.filter.outputs.shared }}
       db: ${{ steps.filter.outputs.db }}
@@ -317,6 +319,9 @@ jobs:
     if: github.event_name == 'pull_request' && always()
     needs: [test-shared, test-db, test-ingest, test-dashboard, test-cli, test-sdk]
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write # the coverage comments
     steps:
       - uses: actions/download-artifact@95815c38cf2ff2164869cbab79da8d1f422bc89e # v4.2.1
         with:
