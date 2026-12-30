@@ -6,11 +6,13 @@ const mockFrom = vi.fn();
 const mockWhere = vi.fn();
 const mockInsert = vi.fn();
 const mockValues = vi.fn();
+const mockDeleteWhere = vi.fn();
 
 vi.mock("@/lib/db", () => ({
   getDb: vi.fn(() => ({
     select: mockSelect,
     insert: mockInsert,
+    delete: vi.fn(() => ({ where: mockDeleteWhere })),
   })),
 }));
 
@@ -21,10 +23,10 @@ vi.mock("drizzle-orm", () => ({
 }));
 
 vi.mock("@yavio/db/schema", () => ({
-  loginAttempts: { email: "email", attemptedAt: "attemptedAt", ipAddress: "ipAddress" },
+  loginAttempts: { id: "id", email: "email", attemptedAt: "attemptedAt", ipAddress: "ipAddress" },
 }));
 
-import { checkLockout, recordFailedAttempt } from "../lib/auth/account-lockout";
+import { beginPasswordAttempt, checkLockout } from "../lib/auth/account-lockout";
 
 // ── helpers ────────────────────────────────────────────────────────
 function mockAttemptRows(count: number) {
@@ -116,21 +118,45 @@ describe("checkLockout", () => {
   });
 });
 
-describe("recordFailedAttempt", () => {
+describe("beginPasswordAttempt", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockInsert.mockReturnValue({ values: mockValues });
+    mockValues.mockReturnValue({ returning: async () => [{ id: "attempt-1" }] });
   });
 
-  it("inserts a record with email and IP", async () => {
-    mockInsert.mockReturnValue({ values: mockValues });
-    mockValues.mockResolvedValue(undefined);
+  /** Attempts found before and after the new one is stored. */
+  function mockCounts(before: number, after: number) {
+    mockAttemptRows(0);
+    mockWhere.mockResolvedValueOnce(Array(before).fill({}));
+    mockWhere.mockResolvedValueOnce(Array(after).fill({}));
+  }
 
-    await recordFailedAttempt("user@test.com", "192.168.1.1");
+  it("stores the attempt and hands back its release", async () => {
+    mockCounts(9, 10);
+    const attempt = await beginPasswordAttempt("user@test.com", "192.168.1.1");
 
-    expect(mockInsert).toHaveBeenCalled();
-    expect(mockValues).toHaveBeenCalledWith({
-      email: "user@test.com",
-      ipAddress: "192.168.1.1",
-    });
+    expect(mockValues).toHaveBeenCalledWith({ email: "user@test.com", ipAddress: "192.168.1.1" });
+    expect(mockDeleteWhere).not.toHaveBeenCalled();
+    await attempt?.release();
+    expect(mockDeleteWhere).toHaveBeenCalledOnce();
+  });
+
+  it("stores no address when the client's is unknown", async () => {
+    mockCounts(0, 1);
+    expect(await beginPasswordAttempt("user@test.com", "unknown")).not.toBeNull();
+    expect(mockValues).toHaveBeenCalledWith({ email: "user@test.com", ipAddress: null });
+  });
+
+  it("counts nothing for a locked account", async () => {
+    mockAttemptRows(10);
+    expect(await beginPasswordAttempt("user@test.com", "192.168.1.1")).toBeNull();
+    expect(mockInsert).not.toHaveBeenCalled();
+  });
+
+  it("takes back an attempt that is one too many", async () => {
+    mockCounts(9, 11);
+    expect(await beginPasswordAttempt("user@test.com", "192.168.1.1")).toBeNull();
+    expect(mockDeleteWhere).toHaveBeenCalledOnce();
   });
 });

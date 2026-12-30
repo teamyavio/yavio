@@ -109,6 +109,7 @@ async function handleAuthorizationCode(params: URLSearchParams): Promise<Respons
 
   const scopes = grant.scope.split(" ");
   const issued = await issueTokens({
+    source: { codeId: grant.id },
     clientId,
     userId: grant.userId,
     workspaceId: grant.workspaceId,

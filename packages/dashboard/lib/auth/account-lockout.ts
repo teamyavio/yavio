@@ -1,4 +1,5 @@
 import { getDb } from "@/lib/db";
+import { parseIp } from "@/lib/security/client-ip";
 import { loginAttempts } from "@yavio/db/schema";
 import { and, eq, gt } from "drizzle-orm";
 
@@ -8,6 +9,7 @@ const THRESHOLDS = [
   { attempts: 25, lockMinutes: 15 },
   { attempts: 10, lockMinutes: 5 },
 ];
+const MAX_ATTEMPTS = Math.min(...THRESHOLDS.map((t) => t.attempts));
 
 export interface LockoutResult {
   locked: boolean;
@@ -35,7 +37,38 @@ export async function checkLockout(email: string): Promise<LockoutResult> {
   return { locked: false, attempts: count };
 }
 
-export async function recordFailedAttempt(email: string, ipAddress: string): Promise<void> {
+export interface PasswordAttempt {
+  /** Takes the attempt back: the password was right, or was never checked. */
+  release(): Promise<void>;
+}
+
+/**
+ * Counts one password attempt for `email` before the password is checked, so
+ * attempts made at the same time are counted like consecutive ones. The caller
+ * releases it unless the password turns out wrong. Null when the account is
+ * locked; the attempt is then not counted.
+ *
+ * `address` is stored when it is an IP address and left out otherwise.
+ */
+export async function beginPasswordAttempt(
+  email: string,
+  address: string,
+): Promise<PasswordAttempt | null> {
+  if ((await checkLockout(email)).locked) return null;
+
   const db = getDb();
-  await db.insert(loginAttempts).values({ email, ipAddress });
+  const [row] = await db
+    .insert(loginAttempts)
+    .values({ email, ipAddress: parseIp(address) })
+    .returning({ id: loginAttempts.id });
+  const release = async () => {
+    await db.delete(loginAttempts).where(eq(loginAttempts.id, row.id));
+  };
+
+  // Counts this attempt too.
+  if ((await checkLockout(email)).attempts > MAX_ATTEMPTS) {
+    await release();
+    return null;
+  }
+  return { release };
 }

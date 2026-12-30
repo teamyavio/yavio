@@ -26,6 +26,8 @@ export const users = pgTable("users", {
   passwordHash: text("password_hash"),
   avatarUrl: text("avatar_url"),
   emailVerified: boolean("email_verified").default(false),
+  // Carried by every dashboard session; raising it ends the sessions issued before.
+  sessionVersion: integer("session_version").default(0).notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow(),
 });
@@ -344,7 +346,7 @@ export const loginAttempts = pgTable(
   {
     id: uuid("id").primaryKey().defaultRandom(),
     email: text("email").notNull(),
-    ipAddress: inet("ip_address").notNull(),
+    ipAddress: inet("ip_address"),
     attemptedAt: timestamp("attempted_at", { withTimezone: true }).defaultNow(),
   },
   (table) => [

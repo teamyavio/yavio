@@ -1,30 +1,11 @@
+import { authRoute } from "@/lib/auth/auth-route";
 import { requestPasswordReset } from "@/lib/auth/password-reset";
 import { forgotPasswordSchema } from "@/lib/auth/validation";
 import { isEmailConfigured } from "@/lib/email/transport";
-import { rateLimitConfigs } from "@/lib/rate-limit/config";
-import { RateLimiter } from "@/lib/rate-limit/rate-limiter";
-import { clientIp } from "@/lib/security/client-ip";
 import { ErrorCode } from "@yavio/shared/error-codes";
 import { NextResponse, after } from "next/server";
 
-const limiter = new RateLimiter(rateLimitConfigs.authLogin);
-limiter.start();
-
-export async function POST(request: Request) {
-  const limit = limiter.consume(clientIp(request));
-  if (!limit.allowed) {
-    return NextResponse.json(
-      {
-        error: "Too many requests. Please wait a minute and try again.",
-        code: ErrorCode.DASHBOARD.AUTH_ROUTE_RATE_LIMITED,
-      },
-      {
-        status: 429,
-        headers: { "Retry-After": String(Math.ceil(limit.retryAfterMs / 1000)) },
-      },
-    );
-  }
-
+export const POST = authRoute("forgot-password", "authLogin", async (request) => {
   const body = await request.json().catch(() => null);
   const parsed = forgotPasswordSchema.safeParse(body);
 
@@ -60,4 +41,4 @@ export async function POST(request: Request) {
   });
 
   return NextResponse.json({ message: "If an account exists, a reset link was sent." });
-}
+});

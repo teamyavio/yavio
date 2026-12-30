@@ -14,6 +14,12 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 
+/** Logins the server turned away without checking the password, by code. */
+const NOT_CHECKED: Record<string, string> = {
+  rate_limited: "Too many sign-in attempts. Please wait a minute and try again.",
+  busy: "The server is busy. Please try again in a few seconds.",
+};
+
 export function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -34,7 +40,7 @@ export function LoginForm() {
     });
 
     if (result?.error) {
-      setError("Invalid email or password");
+      setError((result.code && NOT_CHECKED[result.code]) || "Invalid email or password");
     } else {
       router.push(safeCallbackPath(searchParams.get("callbackUrl"), window.location.origin));
     }

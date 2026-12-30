@@ -297,10 +297,11 @@ Handled by NextAuth.js v5 via the catch-all route handler at `app/api/auth/[...n
 |--------|------|------|-------------|
 | POST | `/api/auth/register` | None | Create account (email, password, name). Creates default workspace. Sends verification email. |
 | POST | `/api/auth/forgot-password` | None | Send password reset email. Token valid for 1 hour. |
-| POST | `/api/auth/reset-password` | None | Reset password using token from email link. Invalidates token on use. |
+| POST | `/api/auth/reset-password` | None | Reset password using token from email link. Invalidates token on use. Ends the account's sessions and connected MCP clients. |
 | POST | `/api/auth/verify-email` | None | Verify email address using token from verification email. |
 | GET | `/api/auth/invite/[token]` | None | Validate invite token and return workspace info. Used by invite acceptance page. |
-| POST | `/api/auth/invite/[token]/accept` | Session | Accept workspace invitation. Adds user to workspace with assigned role. |
+| POST | `/api/auth/invite/[token]/accept` | Session | Accept workspace invitation. The account's email must be the invited one. Adds user to workspace with assigned role. |
+| PATCH | `/api/auth/account` | Session | Update the name, or change the password (current password required). A password change ends the account's other sessions and connected MCP clients. |
 | DELETE | `/api/auth/account` | Session | Delete user account. Removes user from all workspaces. Deletes owned workspaces (and their projects, keys, and ClickHouse data). Revokes session. Irreversible. Requires password confirmation in request body. |
 
 ### 7.9.2 Workspace Routes
