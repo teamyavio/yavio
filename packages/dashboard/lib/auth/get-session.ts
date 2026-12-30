@@ -4,6 +4,8 @@ export interface AppSession {
   userId: string;
   email: string;
   name: string | null;
+  /** The account's session version this session was signed in under. */
+  sessionVersion: number;
 }
 
 export async function getServerSession(): Promise<AppSession | null> {
@@ -15,5 +17,6 @@ export async function getServerSession(): Promise<AppSession | null> {
     userId: session.user.id,
     email: session.user.email,
     name: session.user.name ?? null,
+    sessionVersion: "sessionVersion" in session ? Number(session.sessionVersion) : 0,
   };
 }

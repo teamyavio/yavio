@@ -133,6 +133,7 @@ describe("authorization page and consent actions", () => {
       userId: "user-1",
       email: "user@example.test",
       name: null,
+      sessionVersion: 0,
     });
     mocks.resolveClient.mockResolvedValue(CLIENT);
     mocks.checkWorkspaceAccess.mockResolvedValue({ role: "member", isOwner: false });

@@ -30,7 +30,8 @@ export function clientIp(request: { headers: { get(name: string): string | null 
 
 /** `address` when it is a plain IP address, without a port; otherwise null. */
 export function parseIp(address: string): string | null {
-  const bare = /^(\d+\.\d+\.\d+\.\d+):\d+$/.exec(address)?.[1] ?? address;
+  const bare =
+    /^(?:\[(.+)\]|(\d+\.\d+\.\d+\.\d+))(?::\d+)?$/.exec(address)?.slice(1).find(Boolean) ?? address;
   // A zone id ("fe80::1%eth0") is local to one host.
   return isIP(bare) !== 0 && !bare.includes("%") ? bare : null;
 }

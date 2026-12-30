@@ -96,6 +96,7 @@ describe("PATCH /api/auth/account", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockBeginAttempt.mockResolvedValue({ release: mockRelease });
+    mockSetPassword.mockResolvedValue(true);
     mockUpdate.mockReturnValue({ set: mockUpdateSet });
     mockUpdateSet.mockReturnValue({ where: mockUpdateWhere });
     mockUpdateWhere.mockReturnValue({ returning: mockUpdateReturning });
@@ -149,7 +150,7 @@ describe("PATCH /api/auth/account", () => {
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.message).toBe("Password updated");
-    expect(mockSetPassword).toHaveBeenCalledWith("tx", "u-1", "new-hash-123");
+    expect(mockSetPassword).toHaveBeenCalledWith("tx", "u-1", "new-hash-123", "old-hash");
     expect(mockRelease).toHaveBeenCalledOnce();
   });
 

@@ -4,7 +4,7 @@ import { hashResetToken } from "@/lib/auth/password-reset";
 import { setPassword } from "@/lib/auth/set-password";
 import { resetPasswordSchema } from "@/lib/auth/validation";
 import { getDb } from "@/lib/db";
-import { verificationTokens } from "@yavio/db/schema";
+import { users, verificationTokens } from "@yavio/db/schema";
 import { ErrorCode } from "@yavio/shared/error-codes";
 import { and, eq, gt, isNull } from "drizzle-orm";
 import { NextResponse } from "next/server";
@@ -47,6 +47,8 @@ export const POST = authRoute("reset-password", "authOther", async (request) => 
   const passwordHash = await hashPassword(password);
 
   const done = await db.transaction(async (tx) => {
+    // The user row first, the order setPassword() locks in.
+    await tx.select({ id: users.id }).from(users).where(eq(users.id, record.userId)).for("update");
     // Claims the token: of two concurrent requests with one link, only the
     // first finds it unused. The account's other open links die with it.
     const claimed = await tx
@@ -62,8 +64,7 @@ export const POST = authRoute("reset-password", "authOther", async (request) => 
       .returning({ id: verificationTokens.id });
     if (!claimed.some((row) => row.id === record.id)) return false;
 
-    await setPassword(tx, record.userId, passwordHash);
-    return true;
+    return setPassword(tx, record.userId, passwordHash);
   });
 
   if (!done) {

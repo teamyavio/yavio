@@ -43,6 +43,13 @@ function tooManyAttempts() {
   );
 }
 
+function wrongCurrentPassword() {
+  return NextResponse.json(
+    { error: "Current password is incorrect", code: ErrorCode.DASHBOARD.INVALID_PASSWORD },
+    { status: 400 },
+  );
+}
+
 export const PATCH = authRoute("account-update", "authOther", async (request) => {
   const session = await getServerSession();
   if (!session) {
@@ -91,19 +98,16 @@ export const PATCH = authRoute("account-update", "authOther", async (request) =>
       parsed.data.currentPassword,
     );
     if (confirmed === "locked") return tooManyAttempts();
-    if (confirmed === "wrong") {
-      return NextResponse.json(
-        {
-          error: "Current password is incorrect",
-          code: ErrorCode.DASHBOARD.INVALID_PASSWORD,
-        },
-        { status: 400 },
-      );
-    }
+    if (confirmed === "wrong") return wrongCurrentPassword();
 
     const newHash = await hashPassword(parsed.data.newPassword);
     // Ends every session, this one included; the settings page signs in again.
-    await db.transaction((tx) => setPassword(tx, session.userId, newHash));
+    // Not if the password became another one since it was confirmed above.
+    const confirmedHash = user.passwordHash;
+    const stored = await db.transaction((tx) =>
+      setPassword(tx, session.userId, newHash, confirmedHash),
+    );
+    if (!stored) return wrongCurrentPassword();
 
     return NextResponse.json({ message: "Password updated" });
   }

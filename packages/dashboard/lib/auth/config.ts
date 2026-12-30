@@ -171,6 +171,7 @@ export const authConfig: NextAuthConfig = {
       if (token.unverified) return { ...session, unverified: true };
       if (token.sub) {
         session.user.id = token.sub;
+        return { ...session, sessionVersion: token.sessionVersion ?? 0 };
       }
       return session;
     },

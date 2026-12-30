@@ -116,7 +116,8 @@ describe("oauth token store", () => {
   });
 
   it("stores authorization codes hashed, never raw", async () => {
-    const raw = await createAuthorizationCode({
+    chainSelect([{ sessionVersion: 0 }]);
+    const raw = (await createAuthorizationCode({
       clientId: "yvc_client",
       userId: "user-1",
       workspaceId: "ws-1",
@@ -124,7 +125,8 @@ describe("oauth token store", () => {
       scope: "analytics:read",
       codeChallenge: "challenge",
       resource: null,
-    });
+      sessionVersion: 0,
+    })) as string;
     expect(raw).toMatch(/^yvo_ac_/);
     expect(insertedValues[0].codeHash).toBe(hashToken(raw));
     expect(JSON.stringify(insertedValues)).not.toContain(raw);

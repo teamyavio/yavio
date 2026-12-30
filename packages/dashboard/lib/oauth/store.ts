@@ -26,13 +26,25 @@ export interface CodeGrantParams {
   scope: string;
   codeChallenge: string;
   resource: string | null;
+  /** The session version of the session that gave consent. */
+  sessionVersion: number;
 }
 
-export async function createAuthorizationCode(params: CodeGrantParams): Promise<string> {
+/**
+ * Null when the session that gave consent has ended meanwhile. The lock on the
+ * user row orders this against a password change, as in issueTokens().
+ */
+export async function createAuthorizationCode(params: CodeGrantParams): Promise<string | null> {
   const rawCode = generateToken("ac");
-  await getDb()
-    .insert(oauthCodes)
-    .values({
+  return getDb().transaction(async (tx) => {
+    const [user] = await tx
+      .select({ sessionVersion: users.sessionVersion })
+      .from(users)
+      .where(eq(users.id, params.userId))
+      .for("share");
+    if (user?.sessionVersion !== params.sessionVersion) return null;
+
+    await tx.insert(oauthCodes).values({
       codeHash: hashToken(rawCode),
       clientId: params.clientId,
       userId: params.userId,
@@ -43,7 +55,8 @@ export async function createAuthorizationCode(params: CodeGrantParams): Promise<
       resource: params.resource,
       expiresAt: new Date(Date.now() + AUTH_CODE_TTL_MS),
     });
-  return rawCode;
+    return rawCode;
+  });
 }
 
 export interface ConsumedCode {

@@ -15,7 +15,9 @@ import { type JWT, type JWTDecodeParams, decode } from "next-auth/jwt";
  */
 export async function decodeSession(params: JWTDecodeParams): Promise<JWT | null> {
   const token = await decode(params);
-  if (!token?.sub) return token;
+  if (!token) return null;
+  // Never carried over from a stored cookie: `unverified` is about this lookup.
+  if (!token.sub) return {};
 
   try {
     const [user] = await getDb()

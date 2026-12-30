@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { beginPasswordAttempt, checkLockout } from "@/lib/auth/account-lockout";
-import { hashPassword } from "@/lib/auth/password";
+import { hashPassword, verifyPassword } from "@/lib/auth/password";
+import { hashResetToken } from "@/lib/auth/password-reset";
 import { decodeSession } from "@/lib/auth/session-token";
 import { setPassword } from "@/lib/auth/set-password";
 import { generateInviteToken } from "@/lib/invitation/token";
@@ -19,6 +20,7 @@ import {
   oauthClients,
   oauthCodes,
   users,
+  verificationTokens,
   workspaceMembers,
   workspaces,
 } from "@yavio/db/schema";
@@ -32,7 +34,12 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 const pgUrl = process.env.DATABASE_URL;
 
 const signedIn = vi.hoisted(() => ({
-  as: null as { userId: string; email: string; name: string | null } | null,
+  as: null as {
+    userId: string;
+    email: string;
+    name: string | null;
+    sessionVersion: number;
+  } | null,
 }));
 vi.mock("@/lib/auth/get-session", () => ({ getServerSession: async () => signedIn.as }));
 
@@ -40,6 +47,7 @@ import { PATCH as updateAccount } from "../app/api/auth/account/route";
 import { POST as accept } from "../app/api/auth/invite/[token]/accept/route";
 import { GET as lookUp } from "../app/api/auth/invite/[token]/route";
 import { POST as register } from "../app/api/auth/register/route";
+import { POST as resetPassword } from "../app/api/auth/reset-password/route";
 
 let ip = 0;
 const request = (method: string, body?: unknown, from = `192.0.2.${++ip}`) =>
@@ -127,7 +135,11 @@ describe.skipIf(!pgUrl)("account security", () => {
     const session = async (token: string) => (await decodeSession({ ...jwt, token }))?.sub;
     const changePassword = () =>
       db.transaction(async (tx) => setPassword(tx, user.id, await hashPassword("new-password")));
-    const newCode = () =>
+    const passwordIs = async (password: string) => {
+      const [row] = await db.select().from(users).where(eq(users.id, user.id));
+      return verifyPassword(password, row.passwordHash as string);
+    };
+    const codeFrom = (sessionVersion: number) =>
       createAuthorizationCode({
         clientId,
         userId: user.id,
@@ -136,7 +148,9 @@ describe.skipIf(!pgUrl)("account security", () => {
         scope: "analytics:read offline_access",
         codeChallenge: "challenge",
         resource: null,
+        sessionVersion,
       });
+    const newCode = async (sessionVersion = 0) => (await codeFrom(sessionVersion)) as string;
     const connect = (codeId: string) =>
       issueTokens({
         source: { codeId },
@@ -183,16 +197,85 @@ describe.skipIf(!pgUrl)("account security", () => {
       expect(await db.select().from(oauthCodes).where(eq(oauthCodes.userId, user.id))).toEqual([]);
     });
 
-    it("leaves no valid token when a client connects at the same time", async () => {
-      for (let i = 0; i < 5; i++) {
-        const { id } = await consumeAuthorizationCode(await newCode());
-        const [tokens] = await Promise.all([connect(id).catch(() => null), changePassword()]);
-        if (tokens) expect(await verifyAccessToken(tokens.accessToken)).toBeNull();
-      }
+    it("gives an ended session no authorization code", async () => {
+      await changePassword();
+      expect(await codeFrom(0)).toBeNull();
+      expect(await codeFrom(1)).toMatch(/^yvo_ac_/);
+    });
+
+    // Holds the account's row the way setPassword() does, lets `other` run into
+    // it, and only then finishes.
+    async function whilePasswordChanges<T>(other: () => Promise<T>): Promise<T> {
+      const hash = await hashPassword("new-password");
+      let pending: Promise<T> | undefined;
+      await db.transaction(async (tx) => {
+        await setPassword(tx, user.id, hash);
+        pending = other();
+        pending.catch(() => {});
+        await new Promise((resolve) => setTimeout(resolve, 200));
+      });
+      return pending as Promise<T>;
+    }
+
+    it("leaves nothing to a client that connects while it is stored", async () => {
+      const { id } = await consumeAuthorizationCode(await newCode());
+      await expect(whilePasswordChanges(() => connect(id))).rejects.toMatchObject({
+        error: "invalid_grant",
+      });
+    });
+
+    it("leaves nothing to a client that refreshes while it is stored", async () => {
+      const { refreshToken } = await connect((await consumeAuthorizationCode(await newCode())).id);
+      await expect(
+        whilePasswordChanges(() => rotateRefreshToken(refreshToken as string, clientId)),
+      ).rejects.toMatchObject({ error: "invalid_grant" });
+    });
+
+    it("leaves nothing to a consent given while it is stored", async () => {
+      expect(await whilePasswordChanges(() => codeFrom(0))).toBeNull();
+    });
+
+    it("replaces only the password that was confirmed", async () => {
+      const [{ passwordHash }] = await db.select().from(users).where(eq(users.id, user.id));
+      await changePassword();
+      const late = await hashPassword("late-password");
+      expect(
+        await db.transaction((tx) => setPassword(tx, user.id, late, passwordHash as string)),
+      ).toBe(false);
+      expect(await passwordIs("new-password")).toBe(true);
+    });
+
+    it("is stored by a reset and a change at the same time without an error", async () => {
+      const raw = randomUUID();
+      await db.insert(verificationTokens).values({
+        userId: user.id,
+        tokenHash: hashResetToken(raw),
+        type: "password_reset",
+        expiresAt: new Date(Date.now() + 60_000),
+      });
+      signedIn.as = { userId: user.id, email: user.email, name: null, sessionVersion: 0 };
+      const [reset, change] = await Promise.all([
+        resetPassword(
+          request("POST", {
+            token: raw,
+            password: "reset-password",
+            confirmPassword: "reset-password",
+          }),
+        ),
+        updateAccount(
+          request("PATCH", {
+            currentPassword: "old-password",
+            newPassword: "new-password",
+            confirmNewPassword: "new-password",
+          }),
+        ),
+      ]);
+      expect([reset.status, change.status].sort()).toEqual([200, 400]);
+      expect(await passwordIs(reset.status === 200 ? "reset-password" : "new-password")).toBe(true);
     });
 
     it("is set on the settings page after the current one is confirmed", async () => {
-      signedIn.as = { userId: user.id, email: user.email, name: null };
+      signedIn.as = { userId: user.id, email: user.email, name: null, sessionVersion: 0 };
       const change = (currentPassword: string) =>
         updateAccount(
           request("PATCH", {
@@ -230,7 +313,7 @@ describe.skipIf(!pgUrl)("account security", () => {
           and(eq(workspaceMembers.workspaceId, workspaceId), eq(workspaceMembers.userId, userId)),
         );
     const signIn = (u: { id: string; email: string }) => {
-      signedIn.as = { userId: u.id, email: u.email, name: null };
+      signedIn.as = { userId: u.id, email: u.email, name: null, sessionVersion: 0 };
     };
 
     beforeEach(async () => {
