@@ -24,7 +24,7 @@ import {
 } from "@/lib/account/validation";
 import { resolveAccountTab } from "@/lib/settings-nav";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { signOut } from "next-auth/react";
+import { signIn, signOut } from "next-auth/react";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
@@ -95,6 +95,17 @@ export function AccountSettingsContent({ name, email, hasPassword }: AccountSett
     if (!res.ok) {
       const body = await res.json();
       setPasswordError(body.error ?? "Failed to change password");
+      return;
+    }
+
+    // The change ended every session. Continue here with the new password.
+    const signedIn = await signIn("credentials", {
+      email,
+      password: data.newPassword,
+      redirect: false,
+    });
+    if (signedIn?.error) {
+      window.location.assign("/login");
       return;
     }
 
@@ -177,7 +188,10 @@ export function AccountSettingsContent({ name, email, hasPassword }: AccountSett
         <Card>
           <CardHeader>
             <CardTitle>Change Password</CardTitle>
-            <CardDescription>Update your password for email-based login.</CardDescription>
+            <CardDescription>
+              Update your password for email-based login. This signs you out on other devices and
+              disconnects MCP clients such as Claude or ChatGPT.
+            </CardDescription>
           </CardHeader>
           <CardContent>
             <form onSubmit={handlePasswordSubmit(onPasswordSubmit)} className="space-y-4">

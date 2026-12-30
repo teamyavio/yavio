@@ -9,6 +9,7 @@ export default defineConfig({
   },
   test: {
     passWithNoTests: true,
+    globalSetup: "./__tests__/global-setup.ts",
     coverage: {
       provider: "v8",
       reporter: ["text", "json-summary", "json"],

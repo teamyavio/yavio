@@ -13,7 +13,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 const pgUrl = process.env.DATABASE_URL;
 
 let db: Database;
-let role = "member";
+let role = "admin";
 let userId = "";
 
 vi.mock("@/lib/auth/get-session", () => ({
@@ -77,7 +77,7 @@ describe.skipIf(!pgUrl)("project retention_months (#93)", () => {
   });
 
   beforeEach(() => {
-    role = "member";
+    role = "admin";
   });
 
   it("is 13 months for a new project, and the list shows it", async () => {
@@ -108,8 +108,8 @@ describe.skipIf(!pgUrl)("project retention_months (#93)", () => {
     expect(await stored()).toBe(6);
   });
 
-  it("is not for viewers", async () => {
-    role = "viewer";
+  it.each(["viewer", "member"])("is not for a %s", async (other) => {
+    role = other;
     const res = await patch({ retentionMonths: 2 });
     expect(res.status).toBe(403);
     expect(await stored()).toBe(6);

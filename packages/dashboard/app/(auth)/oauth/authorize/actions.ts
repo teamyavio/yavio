@@ -94,7 +94,9 @@ export async function approveConsent(formData: FormData): Promise<void> {
     scope: request.scope,
     codeChallenge: request.codeChallenge,
     resource: request.resource,
+    sessionVersion: session.sessionVersion,
   });
+  if (!code) redirect("/login");
 
   redirect(successRedirect(request, code));
 }

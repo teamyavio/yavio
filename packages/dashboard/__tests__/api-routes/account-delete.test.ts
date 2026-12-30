@@ -12,9 +12,19 @@ vi.mock("@/lib/auth/get-session", () => ({
   getServerSession: vi.fn(),
 }));
 
-vi.mock("@/lib/auth/password", () => ({
+vi.mock("@/lib/auth/password", async (original) => ({
+  ...(await original<typeof import("../../lib/auth/password")>()),
   verifyPassword: vi.fn(),
 }));
+
+// Counting attempts and storing a password are tested against Postgres in
+// account-security.integration.test.ts.
+const mockRelease = vi.fn();
+const mockBeginAttempt = vi.fn();
+vi.mock("@/lib/auth/account-lockout", () => ({
+  beginPasswordAttempt: (...args: unknown[]) => mockBeginAttempt(...args),
+}));
+vi.mock("@/lib/auth/set-password", () => ({ setPassword: vi.fn() }));
 
 vi.mock("@/lib/db", () => ({
   getDb: vi.fn(() => ({
@@ -73,6 +83,7 @@ function makeRequest(body: unknown) {
 describe("DELETE /api/auth/account", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockBeginAttempt.mockResolvedValue({ release: mockRelease });
     mockDelete.mockReturnValue({ where: mockDeleteWhere });
     mockDeleteWhere.mockResolvedValue(undefined);
   });

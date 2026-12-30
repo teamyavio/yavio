@@ -214,6 +214,8 @@ export async function queryClickHouse<T>(
     clickhouse_settings: {
       SQL_workspace_id: workspaceId,
       SQL_project_id: projectId,
+      max_memory_usage: String(2 * 1024 ** 3), // unless the caller sets its own
+      readonly: '1', // reads only, with exactly these settings
     },
   }).then(r => r.json());
 }
@@ -237,6 +239,7 @@ CREATE TABLE users (
   password_hash   TEXT,                    -- Argon2id hash (NULL for OAuth-only users). Minimum params: memory=65536 KiB, iterations=3, parallelism=4.
   avatar_url      TEXT,
   email_verified  BOOLEAN DEFAULT FALSE,
+  session_version INTEGER NOT NULL DEFAULT 0, -- carried by each session; a password change or reset raises it
   created_at      TIMESTAMPTZ DEFAULT now(),
   updated_at      TIMESTAMPTZ DEFAULT now()
 );
@@ -390,7 +393,7 @@ Tracks failed login attempts for brute-force detection and account lockout (see 
 CREATE TABLE login_attempts (
   id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   email           TEXT NOT NULL,            -- login email (may not correspond to existing user)
-  ip_address      INET NOT NULL,
+  ip_address      INET,                     -- NULL when the client address is not known
   attempted_at    TIMESTAMPTZ DEFAULT now()
 );
 

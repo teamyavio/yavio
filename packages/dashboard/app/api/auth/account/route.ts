@@ -1,15 +1,56 @@
 import { changePasswordSchema, updateProfileSchema } from "@/lib/account/validation";
+import { beginPasswordAttempt } from "@/lib/auth/account-lockout";
+import { authRoute } from "@/lib/auth/auth-route";
 import { getServerSession } from "@/lib/auth/get-session";
 import { hashPassword, verifyPassword } from "@/lib/auth/password";
+import { setPassword } from "@/lib/auth/set-password";
 import { getDb } from "@/lib/db";
 import { kickErasure } from "@/lib/erasure";
 import { deleteAccountWithErasure } from "@/lib/erasure/requests";
+import { clientIp } from "@/lib/security/client-ip";
 import { users, workspaces } from "@yavio/db/schema";
 import { ErrorCode } from "@yavio/shared/error-codes";
 import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 
-export async function PATCH(request: Request) {
+/** The account's password, checked under the same attempt limit as a login. */
+async function confirmPassword(
+  request: Request,
+  user: { email: string; passwordHash: string },
+  password: string,
+): Promise<"ok" | "wrong" | "locked"> {
+  const attempt = await beginPasswordAttempt(user.email, clientIp(request));
+  if (!attempt) return "locked";
+  let valid: boolean;
+  try {
+    valid = await verifyPassword(password, user.passwordHash);
+  } catch (error) {
+    await attempt.release();
+    throw error;
+  }
+  if (!valid) return "wrong";
+  await attempt.release();
+  return "ok";
+}
+
+function tooManyAttempts() {
+  return NextResponse.json(
+    {
+      error: "Too many wrong passwords. Please try again in 15 minutes.",
+      code: ErrorCode.DASHBOARD.ACCOUNT_LOCKED_BRUTE_FORCE,
+    },
+    { status: 429, headers: { "Retry-After": "900" } },
+  );
+}
+
+function wrongCurrentPassword() {
+  return NextResponse.json(
+    { error: "Current password is incorrect", code: ErrorCode.DASHBOARD.INVALID_PASSWORD },
+    { status: 400 },
+  );
+}
+
+export const PATCH = authRoute("account-update", "authOther", async (request) => {
   const session = await getServerSession();
   if (!session) {
     return NextResponse.json(
@@ -36,7 +77,7 @@ export async function PATCH(request: Request) {
     }
 
     const [user] = await db
-      .select({ passwordHash: users.passwordHash })
+      .select({ passwordHash: users.passwordHash, email: users.email })
       .from(users)
       .where(eq(users.id, session.userId))
       .limit(1);
@@ -51,22 +92,22 @@ export async function PATCH(request: Request) {
       );
     }
 
-    const valid = await verifyPassword(parsed.data.currentPassword, user.passwordHash);
-    if (!valid) {
-      return NextResponse.json(
-        {
-          error: "Current password is incorrect",
-          code: ErrorCode.DASHBOARD.INVALID_PASSWORD,
-        },
-        { status: 400 },
-      );
-    }
+    const confirmed = await confirmPassword(
+      request,
+      { email: user.email, passwordHash: user.passwordHash },
+      parsed.data.currentPassword,
+    );
+    if (confirmed === "locked") return tooManyAttempts();
+    if (confirmed === "wrong") return wrongCurrentPassword();
 
     const newHash = await hashPassword(parsed.data.newPassword);
-    await db
-      .update(users)
-      .set({ passwordHash: newHash, updatedAt: new Date() })
-      .where(eq(users.id, session.userId));
+    // Ends every session, this one included; the settings page signs in again.
+    // Not if the password became another one since it was confirmed above.
+    const confirmedHash = user.passwordHash;
+    const stored = await db.transaction((tx) =>
+      setPassword(tx, session.userId, newHash, confirmedHash),
+    );
+    if (!stored) return wrongCurrentPassword();
 
     return NextResponse.json({ message: "Password updated" });
   }
@@ -95,9 +136,9 @@ export async function PATCH(request: Request) {
     });
 
   return NextResponse.json({ user: updated });
-}
+});
 
-export async function DELETE(request: Request) {
+export const DELETE = authRoute("account-delete", "authOther", async (request) => {
   const session = await getServerSession();
   if (!session) {
     return NextResponse.json(
@@ -138,8 +179,13 @@ export async function DELETE(request: Request) {
       );
     }
 
-    const valid = await verifyPassword(password, user.passwordHash);
-    if (!valid) {
+    const confirmed = await confirmPassword(
+      request,
+      { email: user.email, passwordHash: user.passwordHash },
+      password,
+    );
+    if (confirmed === "locked") return tooManyAttempts();
+    if (confirmed === "wrong") {
       return NextResponse.json(
         { error: "Invalid password", code: ErrorCode.DASHBOARD.INVALID_PASSWORD },
         { status: 400 },
@@ -166,4 +212,4 @@ export async function DELETE(request: Request) {
   kickErasure();
 
   return NextResponse.json({ message: "Account deleted" });
-}
+});

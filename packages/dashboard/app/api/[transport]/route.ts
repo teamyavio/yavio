@@ -346,6 +346,10 @@ const handler = createMcpHandler(
               max_result_bytes: 32_000_000,
               max_rows_to_read: 50_000_000,
               max_bytes_to_read: 5_000_000_000,
+              // The second counts everything the dashboard's queries use at
+              // the time, so free-form queries leave room for the others.
+              max_memory_usage: 1024 ** 3,
+              max_memory_usage_for_user: 2 * 1024 ** 3,
             },
           });
           if (rows.length === 0) {

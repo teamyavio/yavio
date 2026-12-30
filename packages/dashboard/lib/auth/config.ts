@@ -1,13 +1,28 @@
 import { getDb } from "@/lib/db";
+import { rateLimitConfigs } from "@/lib/rate-limit/config";
+import { RateLimiter } from "@/lib/rate-limit/rate-limiter";
+import { clientIp, clientIpKey } from "@/lib/security/client-ip";
 import { projects, users, workspaceMembers, workspaces } from "@yavio/db/schema";
 import { eq } from "drizzle-orm";
-import type { NextAuthConfig } from "next-auth";
+import { CredentialsSignin, type NextAuthConfig } from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import GitHub from "next-auth/providers/github";
 import Google from "next-auth/providers/google";
-import { checkLockout, recordFailedAttempt } from "./account-lockout";
+import { beginPasswordAttempt } from "./account-lockout";
 import { YavioAdapter } from "./adapter";
-import { verifyPassword } from "./password";
+import { PasswordBusyError, verifyPassword } from "./password";
+import { decodeSession } from "./session-token";
+import { loginSchema } from "./validation";
+
+const loginLimiter = new RateLimiter(rateLimitConfigs.authLogin);
+loginLimiter.start();
+
+/** A login that was not checked; the login form tells the user by the code. */
+class LoginNotChecked extends CredentialsSignin {
+  constructor(readonly code: "rate_limited" | "busy") {
+    super();
+  }
+}
 
 function getLazyAdapter() {
   let adapter: ReturnType<typeof YavioAdapter> | null = null;
@@ -26,6 +41,7 @@ export const authConfig: NextAuthConfig = {
   secret: process.env.NEXTAUTH_SECRET,
   adapter: getLazyAdapter(),
   session: { strategy: "jwt" },
+  jwt: { decode: decodeSession },
   pages: {
     signIn: "/login",
     error: "/login",
@@ -68,35 +84,38 @@ export const authConfig: NextAuthConfig = {
         password: { label: "Password", type: "password" },
       },
       async authorize(credentials, request) {
-        const email = credentials?.email as string | undefined;
-        const password = credentials?.password as string | undefined;
-        if (!email || !password) return null;
+        const parsed = loginSchema.safeParse(credentials);
+        if (!parsed.success) return null;
+        const { email, password } = parsed.data;
 
-        // Check account lockout before attempting authentication
-        const lockout = await checkLockout(email);
-        if (lockout.locked) return null;
+        if (!loginLimiter.consume(clientIpKey(request)).allowed) {
+          throw new LoginNotChecked("rate_limited");
+        }
 
-        const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
+        const attempt = await beginPasswordAttempt(email, clientIp(request));
+        if (!attempt) return null;
 
         const db = getDb();
         const rows = await db.select().from(users).where(eq(users.email, email)).limit(1);
         const user = rows[0];
-        if (!user?.passwordHash) {
-          await recordFailedAttempt(email, ip);
-          return null;
-        }
+        if (!user?.passwordHash) return null;
 
-        const valid = await verifyPassword(password, user.passwordHash);
-        if (!valid) {
-          await recordFailedAttempt(email, ip);
-          return null;
+        try {
+          if (!(await verifyPassword(password, user.passwordHash))) return null;
+        } catch (error) {
+          if (!(error instanceof PasswordBusyError)) throw error;
+          await attempt.release();
+          throw new LoginNotChecked("busy");
         }
+        await attempt.release();
 
         return {
           id: user.id,
           email: user.email,
           name: user.name,
           image: user.avatarUrl,
+          // Read together with the hash the password was checked against.
+          sessionVersion: user.sessionVersion,
         };
       },
     }),
@@ -144,12 +163,15 @@ export const authConfig: NextAuthConfig = {
     async jwt({ token, user }) {
       if (user) {
         token.sub = user.id;
+        token.sessionVersion = "sessionVersion" in user ? user.sessionVersion : 0;
       }
       return token;
     },
     async session({ session, token }) {
+      if (token.unverified) return { ...session, unverified: true };
       if (token.sub) {
         session.user.id = token.sub;
+        return { ...session, sessionVersion: token.sessionVersion ?? 0 };
       }
       return session;
     },

@@ -10,6 +10,7 @@ const db = {
   update: vi.fn(),
   select: vi.fn(),
   delete: vi.fn(),
+  transaction: vi.fn(async (work: (tx: unknown) => Promise<unknown>) => work(db)),
 };
 
 vi.mock("@/lib/db", () => ({ getDb: vi.fn(() => db) }));
@@ -67,8 +68,9 @@ function chainUpdateQueue(queue: unknown[][]) {
   }));
 }
 function chainSelect(rows: unknown[]) {
+  const result = () => Promise.resolve(rows);
   db.select.mockImplementation(() => ({
-    from: () => ({ where: () => ({ limit: () => Promise.resolve(rows) }) }),
+    from: () => ({ where: () => Object.assign(result(), { limit: result, for: result }) }),
   }));
 }
 /** Successive SELECTs return successive entries (last one repeats). */
@@ -114,7 +116,8 @@ describe("oauth token store", () => {
   });
 
   it("stores authorization codes hashed, never raw", async () => {
-    const raw = await createAuthorizationCode({
+    chainSelect([{ sessionVersion: 0 }]);
+    const raw = (await createAuthorizationCode({
       clientId: "yvc_client",
       userId: "user-1",
       workspaceId: "ws-1",
@@ -122,7 +125,8 @@ describe("oauth token store", () => {
       scope: "analytics:read",
       codeChallenge: "challenge",
       resource: null,
-    });
+      sessionVersion: 0,
+    })) as string;
     expect(raw).toMatch(/^yvo_ac_/);
     expect(insertedValues[0].codeHash).toBe(hashToken(raw));
     expect(JSON.stringify(insertedValues)).not.toContain(raw);
@@ -136,7 +140,9 @@ describe("oauth token store", () => {
   });
 
   it("issueTokens: refresh token only when requested, hashes at rest", async () => {
+    chainSelect([{ id: "code-1" }]);
     const withRefresh = await issueTokens({
+      source: { codeId: "code-1" },
       clientId: "yvc_client",
       userId: "user-1",
       workspaceId: "ws-1",
@@ -148,6 +154,7 @@ describe("oauth token store", () => {
     expect(insertedValues[0].refreshTokenHash).toBe(hashToken(withRefresh.refreshToken as string));
 
     const withoutRefresh = await issueTokens({
+      source: { codeId: "code-1" },
       clientId: "yvc_client",
       userId: "user-1",
       workspaceId: "ws-1",

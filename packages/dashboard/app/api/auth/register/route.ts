@@ -1,3 +1,4 @@
+import { authRoute } from "@/lib/auth/auth-route";
 import { hashPassword } from "@/lib/auth/password";
 import { registerSchema } from "@/lib/auth/validation";
 import { getDb } from "@/lib/db";
@@ -6,8 +7,8 @@ import { ErrorCode } from "@yavio/shared/error-codes";
 import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 
-export async function POST(request: Request) {
-  const body = await request.json();
+export const POST = authRoute("register", "authLogin", async (request) => {
+  const body = await request.json().catch(() => null);
   const parsed = registerSchema.safeParse(body);
 
   if (!parsed.success) {
@@ -72,4 +73,4 @@ export async function POST(request: Request) {
   });
 
   return NextResponse.json({ message: "Account created" }, { status: 201 });
-}
+});

@@ -64,6 +64,13 @@
       "when": 1792000409588,
       "tag": "0008_connect_only_app_roles",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798628561520,
+      "tag": "0009_session_version",
+      "breakpoints": true
     }
   ]
 }
