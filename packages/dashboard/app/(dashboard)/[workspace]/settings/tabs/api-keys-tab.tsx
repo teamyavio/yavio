@@ -43,6 +43,8 @@ import useSWR from "swr";
 
 interface ApiKeysTabProps {
   workspaceId: string;
+  /** Admins manage keys; members see them masked. */
+  canManage: boolean;
 }
 
 interface Project {
@@ -66,7 +68,7 @@ const fetcher = (url: string) =>
     return r.json();
   });
 
-export function ApiKeysTab({ workspaceId }: ApiKeysTabProps) {
+export function ApiKeysTab({ workspaceId, canManage }: ApiKeysTabProps) {
   const { data: projectsData, isLoading: projectsLoading } = useSWR<{
     projects: Project[];
   }>(`/api/workspaces/${workspaceId}/projects`, fetcher);
@@ -185,7 +187,11 @@ export function ApiKeysTab({ workspaceId }: ApiKeysTabProps) {
       <Card>
         <CardHeader>
           <CardTitle>API Keys</CardTitle>
-          <CardDescription>Manage API keys for your projects.</CardDescription>
+          <CardDescription>
+            {canManage
+              ? "Manage API keys for your projects."
+              : "The API keys of your projects. Admins can create, rotate and revoke them."}
+          </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           {/* Project selector */}
@@ -211,12 +217,14 @@ export function ApiKeysTab({ workspaceId }: ApiKeysTabProps) {
 
           {projectId && (
             <>
-              <div className="flex justify-end">
-                <Button size="sm" onClick={() => setCreateOpen(true)}>
-                  <Plus className="mr-1 h-4 w-4" />
-                  Generate Key
-                </Button>
-              </div>
+              {canManage && (
+                <div className="flex justify-end">
+                  <Button size="sm" onClick={() => setCreateOpen(true)}>
+                    <Plus className="mr-1 h-4 w-4" />
+                    Generate Key
+                  </Button>
+                </div>
+              )}
 
               {keysLoading ? (
                 <div className="space-y-2">
@@ -254,7 +262,7 @@ export function ApiKeysTab({ workspaceId }: ApiKeysTabProps) {
                             </Badge>
                           </TableCell>
                           <TableCell>
-                            {!isRevoked && (
+                            {canManage && !isRevoked && (
                               <DropdownMenu>
                                 <DropdownMenuTrigger asChild>
                                   <Button variant="ghost" size="sm" className="h-8 w-8 p-0">

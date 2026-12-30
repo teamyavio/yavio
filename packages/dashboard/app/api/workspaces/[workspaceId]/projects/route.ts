@@ -7,7 +7,7 @@ import { ErrorCode } from "@yavio/shared/error-codes";
 import { and, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 
-export const POST = withRole("member")(async (request: Request, ctx: AuthContext) => {
+export const POST = withRole("admin")(async (request: Request, ctx: AuthContext) => {
   const body = await request.json();
   const parsed = createProjectSchema.safeParse(body);
   if (!parsed.success) {

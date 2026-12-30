@@ -41,6 +41,9 @@ function getDashboardClient(): ClickHouseClient {
   return dashboardClient;
 }
 
+/** Memory one query may use, unless its own settings say otherwise. */
+const MAX_MEMORY_BYTES = String(2 * 1024 ** 3);
+
 export interface AnalyticsQueryOptions<T> {
   workspaceId: string;
   projectId: string;
@@ -49,8 +52,8 @@ export interface AnalyticsQueryOptions<T> {
   format?: string;
   /**
    * Extra per-query ClickHouse settings (e.g. execution/row caps for
-   * free-form MCP queries). Merged BEFORE the tenant-isolation settings so
-   * they can never override SQL_workspace_id / SQL_project_id.
+   * free-form MCP queries). Merged BEFORE the settings every query runs with
+   * (tenant isolation, read-only) so they can never override those.
    */
   settings?: Record<string, string | number>;
 }
@@ -59,7 +62,8 @@ export interface AnalyticsQueryOptions<T> {
  * Execute a tenant-isolated analytics query against ClickHouse.
  *
  * Injects `SQL_workspace_id` and `SQL_project_id` as custom settings
- * on every query so ClickHouse row policies enforce tenant isolation.
+ * on every query so ClickHouse row policies enforce tenant isolation. Every query
+ * is read-only: it only reads, and its settings are the ones sent here.
  */
 export async function queryAnalytics<T>(options: AnalyticsQueryOptions<T>): Promise<T[]> {
   const { workspaceId, projectId, query, params } = options;
@@ -71,6 +75,7 @@ export async function queryAnalytics<T>(options: AnalyticsQueryOptions<T>): Prom
       query_params: params,
       format: "JSONEachRow",
       clickhouse_settings: {
+        max_memory_usage: MAX_MEMORY_BYTES,
         ...options.settings,
         // ClickHouse 25.8 changed the default to 0, so UInt64/Int64 values such
         // as count() arrive as JSON numbers instead of strings (#95). Pinned to
@@ -79,6 +84,7 @@ export async function queryAnalytics<T>(options: AnalyticsQueryOptions<T>): Prom
         output_format_json_quote_64bit_integers: 1,
         SQL_workspace_id: workspaceId,
         SQL_project_id: projectId,
+        readonly: "1",
       },
     });
 
@@ -153,7 +159,6 @@ export async function queryAnalytics<T>(options: AnalyticsQueryOptions<T>): Prom
     // dashboard's own analytics routes that a transient spike is permanent.
     // (159 and the per-query 241 are query limits, answered above.)
     const TRANSIENT_SERVER_CODES = new Set([
-      164, // READONLY
       201, // QUOTA_EXCEEDED
       202, // TOO_MANY_SIMULTANEOUS_QUERIES
       203, // NO_FREE_CONNECTION

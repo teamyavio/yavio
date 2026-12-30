@@ -11,3 +11,8 @@ export const ROLE_HIERARCHY: Record<WorkspaceRole, number> = {
   member: 2,
   viewer: 1,
 };
+
+/** Whether `role` is `minimum` or a higher one. */
+export function hasRole(role: WorkspaceRole, minimum: WorkspaceRole): boolean {
+  return ROLE_HIERARCHY[role] >= ROLE_HIERARCHY[minimum];
+}

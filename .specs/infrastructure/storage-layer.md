@@ -214,6 +214,8 @@ export async function queryClickHouse<T>(
     clickhouse_settings: {
       SQL_workspace_id: workspaceId,
       SQL_project_id: projectId,
+      max_memory_usage: String(2 * 1024 ** 3), // unless the caller sets its own
+      readonly: '1', // reads only, with exactly these settings
     },
   }).then(r => r.json());
 }
