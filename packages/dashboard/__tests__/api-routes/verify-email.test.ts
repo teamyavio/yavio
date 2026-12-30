@@ -1,107 +1,76 @@
-import { type Mock, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// ── mocks ──────────────────────────────────────────────────────────
-const mockSelect = vi.fn();
-const mockSelectFrom = vi.fn();
-const mockSelectWhere = vi.fn();
-const mockSelectLimit = vi.fn();
-const mockTxUpdate = vi.fn();
-const mockTxUpdateSet = vi.fn();
-const mockTxUpdateSetWhere = vi.fn();
-
-vi.mock("@/lib/db", () => ({
-  getDb: vi.fn(() => ({
-    select: mockSelect,
-    transaction: vi.fn(async (fn: (tx: unknown) => Promise<void>) => {
-      const tx = {
-        update: mockTxUpdate,
-      };
-      mockTxUpdate.mockReturnValue({ set: mockTxUpdateSet });
-      mockTxUpdateSet.mockReturnValue({ where: mockTxUpdateSetWhere });
-      mockTxUpdateSetWhere.mockResolvedValue(undefined);
-      await fn(tx);
-    }),
-  })),
+// Links, passwords and limits are tested in email-confirmation.integration.test.ts.
+const mocks = vi.hoisted(() => ({
+  confirmEmail: vi.fn(),
+  findSignUp: vi.fn(),
+  beginPasswordAttempt: vi.fn(),
+  verifyPassword: vi.fn(),
 }));
-
-vi.mock("drizzle-orm", () => ({
-  eq: vi.fn(),
-  and: vi.fn(),
-  gt: vi.fn(),
-  isNull: vi.fn(),
+vi.mock("@/lib/auth/email-confirmation", () => ({
+  confirmEmail: mocks.confirmEmail,
+  findSignUp: mocks.findSignUp,
 }));
-
-vi.mock("@yavio/db/schema", () => ({
-  users: { id: "id", emailVerified: "emailVerified", updatedAt: "updatedAt" },
-  verificationTokens: {
-    id: "id",
-    userId: "userId",
-    tokenHash: "tokenHash",
-    type: "type",
-    usedAt: "usedAt",
-    expiresAt: "expiresAt",
-  },
+vi.mock("@/lib/auth/account-lockout", () => ({
+  beginPasswordAttempt: mocks.beginPasswordAttempt,
 }));
-
-vi.mock("@yavio/shared/error-codes", () => ({
-  ErrorCode: {
-    DASHBOARD: {
-      VALIDATION_FAILED: "YAVIO-3002",
-      INVALID_EMAIL_VERIFICATION_TOKEN: "YAVIO-3004",
-    },
-  },
+vi.mock("@/lib/auth/password", async (original) => ({
+  ...(await original<typeof import("../../lib/auth/password")>()),
+  verifyPassword: mocks.verifyPassword,
 }));
 
 import { POST } from "../../app/api/auth/verify-email/route";
 
-// ── helpers ────────────────────────────────────────────────────────
-function makeRequest(token: string | null) {
-  const url = token
-    ? `http://localhost:3000/api/auth/verify-email?token=${token}`
-    : "http://localhost:3000/api/auth/verify-email";
-  return new Request(url, { method: "POST" });
-}
+const post = (body: unknown) =>
+  POST(
+    new Request("http://localhost:3000/api/auth/verify-email", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  );
+const BODY = { token: "abc", password: "password-1" };
 
-// ── tests ──────────────────────────────────────────────────────────
 describe("POST /api/auth/verify-email", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
-    mockSelect.mockReturnValue({ from: mockSelectFrom });
-    mockSelectFrom.mockReturnValue({ where: mockSelectWhere });
-    mockSelectWhere.mockReturnValue({ limit: mockSelectLimit });
+    vi.resetAllMocks();
+    mocks.findSignUp.mockResolvedValue({ email: "jane@example.com", passwordHash: "hash" });
+    mocks.beginPasswordAttempt.mockResolvedValue({ release: vi.fn() });
+    mocks.verifyPassword.mockResolvedValue(true);
+    mocks.confirmEmail.mockResolvedValue(true);
   });
 
-  it("returns 400 when token is missing", async () => {
-    const res = await POST(makeRequest(null));
+  it("returns 400 without a token or password", async () => {
+    for (const body of [null, { token: "abc" }, { password: "password-1" }]) {
+      const res = await post(body);
+      expect(res.status).toBe(400);
+      expect((await res.json()).code).toBe("YAVIO-3050");
+    }
+  });
+
+  it("returns 400 for an invalid link without checking the password", async () => {
+    mocks.findSignUp.mockResolvedValue(null);
+    const res = await post(BODY);
     expect(res.status).toBe(400);
-    const body = await res.json();
-    expect(body.code).toBe("YAVIO-3002");
+    expect((await res.json()).code).toBe("YAVIO-3007");
+    expect(mocks.verifyPassword).not.toHaveBeenCalled();
   });
 
-  it("returns 400 when token is invalid or expired", async () => {
-    mockSelectLimit.mockResolvedValue([]); // no matching token
-    const res = await POST(makeRequest("invalid-token"));
-    expect(res.status).toBe(400);
-    const body = await res.json();
-    expect(body.code).toBe("YAVIO-3004");
+  it("returns 400 for a wrong password and keeps the link", async () => {
+    mocks.verifyPassword.mockResolvedValue(false);
+    const res = await post(BODY);
+    expect((await res.json()).code).toBe("YAVIO-3701");
+    expect(mocks.confirmEmail).not.toHaveBeenCalled();
   });
 
-  it("returns 200 on successful verification", async () => {
-    mockSelectLimit.mockResolvedValue([{ id: "token-1", userId: "user-1" }]);
+  it("returns 400 when the link was used up meanwhile", async () => {
+    mocks.confirmEmail.mockResolvedValue(false);
+    expect((await post(BODY)).status).toBe(400);
+  });
 
-    const res = await POST(makeRequest("valid-token"));
+  it("confirms and returns the address to sign in with", async () => {
+    const res = await post(BODY);
     expect(res.status).toBe(200);
-    const body = await res.json();
-    expect(body.message).toBe("Email verified successfully");
-  });
-
-  it("updates user and marks token as used in transaction", async () => {
-    mockSelectLimit.mockResolvedValue([{ id: "token-1", userId: "user-1" }]);
-
-    await POST(makeRequest("valid-token"));
-
-    // Transaction should have been called with update operations
-    expect(mockTxUpdate).toHaveBeenCalled();
-    expect(mockTxUpdateSet).toHaveBeenCalled();
+    expect((await res.json()).email).toBe("jane@example.com");
+    expect(mocks.confirmEmail).toHaveBeenCalledWith("abc");
   });
 });

@@ -16,6 +16,7 @@ The dashboard runs an hourly housekeeping job against Postgres. Only one dashboa
 | Failed login attempts (email, IP) | 24 hours |
 | Sessions | until they expire |
 | Email verification and password reset tokens | until used or expired |
+| Sign-ups whose email address was not confirmed (only with SMTP configured) | 24 hours |
 | Workspace invitations | until 1 day after they expire, accepted or not |
 | Revoked API keys | 1 year after revocation (audit trail) |
 | Processed Stripe webhook ids (idempotency only) | 30 days |

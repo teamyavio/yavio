@@ -26,6 +26,9 @@ export const users = pgTable("users", {
   passwordHash: text("password_hash"),
   avatarUrl: text("avatar_url"),
   emailVerified: boolean("email_verified").default(false),
+  // Set while a password sign-up waits for its email address to be confirmed;
+  // past it, the sign-up is deleted. Null for every account that can log in.
+  confirmBy: timestamp("confirm_by", { withTimezone: true }),
   // Carried by every dashboard session; raising it ends the sessions issued before.
   sessionVersion: integer("session_version").default(0).notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),

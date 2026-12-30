@@ -21,12 +21,18 @@ export async function decodeSession(params: JWTDecodeParams): Promise<JWT | null
 
   try {
     const [user] = await getDb()
-      .select({ sessionVersion: users.sessionVersion })
+      .select({ sessionVersion: users.sessionVersion, confirmBy: users.confirmBy })
       .from(users)
       .where(eq(users.id, token.sub))
       .limit(1);
     // A session from before versions existed carries none and counts as 0.
-    return user && user.sessionVersion === (token.sessionVersion ?? 0) ? token : {};
+    if (!user || user.sessionVersion !== (token.sessionVersion ?? 0)) return {};
+    // Logged in under a release that does not know confirm_by: in use, so it
+    // no longer waits (email-confirmation.ts).
+    if (user.confirmBy) {
+      await getDb().update(users).set({ confirmBy: null }).where(eq(users.id, token.sub));
+    }
+    return token;
   } catch (error) {
     console.error("[auth] session lookup failed:", error);
     return { unverified: true };
