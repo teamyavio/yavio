@@ -46,6 +46,7 @@ Server-side SDKs authenticate with a **project API key** (`yav_...` prefix). Eac
 - API keys are sent as `Authorization: Bearer <key>` headers
 - The ingestion API validates keys against PostgreSQL with an in-memory LRU cache (60s TTL, 10,000 entries)
 - Revoked keys are rejected within 60 seconds of revocation
+- A key rotated with a grace period (`gracePeriodMinutes`, at most 1,440) works until the period ends. It can be revoked earlier
 
 ### Key Scoping
 

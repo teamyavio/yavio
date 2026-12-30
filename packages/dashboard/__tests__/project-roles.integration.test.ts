@@ -123,5 +123,21 @@ describe.skipIf(!pgUrl)("project and API key roles", () => {
   it("an admin revokes a key", async () => {
     await signInAs("admin");
     expect((await revokeKey())?.status).toBe(200);
+    expect((await revokeKey())?.status).toBe(409);
+  });
+
+  it("an admin revokes a rotated key before its grace period ends", async () => {
+    await signInAs("admin");
+    const rotated = await rotateRoute.POST(request("POST", { gracePeriodMinutes: 60 }), context());
+    expect(rotated?.status).toBe(201);
+    const revokedAt = async () => {
+      const [key] = await db.select().from(apiKeys).where(eq(apiKeys.id, params.keyId));
+      return key.revokedAt?.getTime() ?? 0;
+    };
+    expect(await revokedAt()).toBeGreaterThan(Date.now());
+
+    expect((await revokeKey())?.status).toBe(200);
+    expect(await revokedAt()).toBeLessThanOrEqual(Date.now());
+    expect((await revokeKey())?.status).toBe(409);
   });
 });

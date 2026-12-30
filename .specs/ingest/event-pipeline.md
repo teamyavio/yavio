@@ -140,7 +140,7 @@ The ingestion API validates the API key against PostgreSQL on every request. To 
 | Cache TTL | 60 seconds | Balance between performance and key revocation latency |
 | Cache size | 10,000 entries | Covers most deployments. LRU eviction for larger ones. |
 
-On cache miss, the API queries PostgreSQL: `SELECT project_id, workspace_id FROM api_keys JOIN projects ... WHERE key_hash = SHA256(key) AND revoked_at IS NULL`.
+On cache miss, the API queries PostgreSQL: `SELECT project_id, workspace_id FROM api_keys JOIN projects ... WHERE key_hash = SHA256(key) AND (revoked_at IS NULL OR revoked_at > now())`.
 
 ### 6.2.5 JWT Verification (Widget SDK Auth)
 

@@ -1,4 +1,12 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -61,6 +69,16 @@ describe("config utilities", () => {
       const content = JSON.parse(readFileSync(filePath, "utf-8"));
       expect(content.apiKey).toBe("yav_write123456");
       expect(content.version).toBe(1);
+    });
+
+    it.skipIf(process.platform === "win32")("lets only the user read the file", () => {
+      const filePath = join(tempDir, ".yaviorc.json");
+      writeConfig(tempDir, { version: 1 });
+      expect(statSync(filePath).mode & 0o777).toBe(0o600);
+
+      chmodSync(filePath, 0o644);
+      writeConfig(tempDir, { version: 1 });
+      expect(statSync(filePath).mode & 0o777).toBe(0o600);
     });
   });
 

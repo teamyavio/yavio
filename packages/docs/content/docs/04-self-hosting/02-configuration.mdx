@@ -30,7 +30,6 @@ These must be set before starting the platform. Each should be a unique random s
 | `NEXTAUTH_SECRET` | Dashboard | Encrypts session cookies |
 | `JWT_SECRET` | Ingestion API | Signs widget JWTs |
 | `API_KEY_HASH_SECRET` | Dashboard + Ingestion | HMAC key for API key hashing (must match between services) |
-| `ENCRYPTION_KEY` | Dashboard | AES-256-GCM encryption for OAuth tokens |
 
 <Callout type="warn">
   `API_KEY_HASH_SECRET` must be identical across the dashboard and ingestion API. If they differ, API keys generated in the dashboard will not authenticate against the ingestion API.

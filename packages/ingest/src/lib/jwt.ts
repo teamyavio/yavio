@@ -1,4 +1,4 @@
-import { createHmac } from "node:crypto";
+import { createHmac, timingSafeEqual } from "node:crypto";
 
 export interface JwtPayload {
   /** Project ID */
@@ -51,11 +51,9 @@ export function jwtVerify(token: string, secret: string): JwtPayload | null {
   const signingInput = `${header}.${payload}`;
   const expectedSignature = sign(signingInput, secret);
 
-  // Constant-time comparison
-  if (signature.length !== expectedSignature.length) return null;
   const a = Buffer.from(signature);
   const b = Buffer.from(expectedSignature);
-  if (!a.equals(b)) return null;
+  if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
 
   try {
     const decoded = JSON.parse(base64UrlDecode(payload)) as JwtPayload;

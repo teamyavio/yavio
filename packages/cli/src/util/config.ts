@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 const CONFIG_FILENAME = ".yaviorc.json";
@@ -34,11 +34,18 @@ export function readConfig(startDir?: string): {
 }
 
 /**
- * Write `.yaviorc.json` in the given directory.
+ * Write `.yaviorc.json` in the given directory. It holds an API key, so only
+ * the user can read it (Windows ignores the mode).
  */
 export function writeConfig(dir: string, data: ProjectConfig): string {
   const filePath = join(dir, CONFIG_FILENAME);
-  writeFileSync(filePath, `${JSON.stringify(data, null, 2)}\n`, "utf-8");
+  try {
+    // `mode` below only applies to a file that is created.
+    chmodSync(filePath, 0o600);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+  }
+  writeFileSync(filePath, `${JSON.stringify(data, null, 2)}\n`, { encoding: "utf-8", mode: 0o600 });
   return filePath;
 }
 

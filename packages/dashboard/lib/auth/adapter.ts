@@ -12,6 +12,8 @@ import type { Adapter, AdapterAccount, AdapterUser } from "next-auth/adapters";
  * - OAuth accounts use `oauth_accounts` table with custom column names
  * - User IDs are UUIDs, not cuid
  * - Session methods omitted (JWT strategy handles sessions)
+ * - The provider's access and refresh tokens are not stored: Yavio only needs
+ *   to know who logged in
  */
 export function YavioAdapter(db: Database): Adapter {
   return {
@@ -83,9 +85,6 @@ export function YavioAdapter(db: Database): Adapter {
         userId: account.userId,
         provider: account.provider,
         providerAccountId: account.providerAccountId,
-        accessToken: account.access_token ?? null,
-        refreshToken: account.refresh_token ?? null,
-        expiresAt: account.expires_at ? new Date(account.expires_at * 1000) : null,
       });
     },
 

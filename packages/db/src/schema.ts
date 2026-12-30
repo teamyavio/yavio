@@ -48,6 +48,8 @@ export const oauthAccounts = pgTable(
       .references(() => users.id, { onDelete: "cascade" }),
     provider: text("provider").notNull(),
     providerAccountId: text("provider_account_id").notNull(),
+    // Always null: a provider's tokens are not needed after the login, so the
+    // dashboard does not store them (lib/auth/adapter.ts).
     accessToken: text("access_token"),
     refreshToken: text("refresh_token"),
     expiresAt: timestamp("expires_at", { withTimezone: true }),
@@ -206,10 +208,11 @@ export const apiKeys = pgTable(
     name: text("name").default("Default"),
     lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
+    // In the future while a rotated key still works (its grace period).
     revokedAt: timestamp("revoked_at", { withTimezone: true }),
   },
   (table) => [
-    index("idx_api_keys_hash").on(table.keyHash).where(sql`revoked_at IS NULL`),
+    index("idx_api_keys_hash").on(table.keyHash),
     index("idx_api_keys_project").on(table.projectId),
     index("idx_api_keys_workspace").on(table.workspaceId),
   ],
