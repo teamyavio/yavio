@@ -7,6 +7,7 @@ import { assertNoPasswordlessUsers, repairPasswordlessUsers } from "./clickhouse
 import {
   MANAGED_USERS,
   splitStatements,
+  usersSharingAdminPassword,
   versionFromFilename,
 } from "./migrate-clickhouse-helpers.js";
 
@@ -70,6 +71,15 @@ async function recordMigration(version: string): Promise<void> {
  * across users keep working untouched.
  */
 async function applyUserPasswords(): Promise<void> {
+  for (const { user, envVar } of usersSharingAdminPassword(
+    process.env,
+    process.env.CLICKHOUSE_URL,
+  )) {
+    console.warn(
+      `[migrate:clickhouse] ${envVar} is the same as the password in CLICKHOUSE_URL. Give ${user} its own, e.g. from: openssl rand -hex 24`,
+    );
+  }
+
   for (const { user, envVar, unsetWarning } of MANAGED_USERS) {
     const password = process.env[envVar];
     if (!password) {

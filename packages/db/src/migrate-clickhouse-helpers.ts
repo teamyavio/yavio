@@ -76,6 +76,28 @@ export const MANAGED_USERS = [
 export const MANAGED_USER_NAMES = MANAGED_USERS.map((u) => u.user);
 
 /**
+ * The managed users whose password in `env` is also the one in the migration's
+ * CLICKHOUSE_URL, the unrestricted user's. Such a password gives a service
+ * more than its own user may do.
+ */
+export function usersSharingAdminPassword(
+  env: Record<string, string | undefined>,
+  adminUrl: string | undefined,
+): Array<{ user: string; envVar: string }> {
+  let admin: string;
+  try {
+    admin = decodeURIComponent(new URL(adminUrl ?? "").password);
+  } catch {
+    return [];
+  }
+  if (!admin) return [];
+  return MANAGED_USERS.filter(({ envVar }) => env[envVar] === admin).map(({ user, envVar }) => ({
+    user,
+    envVar,
+  }));
+}
+
+/**
  * A credential that authenticates nobody: a SHA-256 digest whose preimage was
  * never generated. Publishing it leaks nothing — it is a hash, not a password,
  * and a test asserts that presenting the digest itself is rejected.

@@ -64,6 +64,19 @@ Database migrations run automatically when services start. Both PostgreSQL (via 
 
 ## Version Notes
 
+### Ingest and dashboard get only their own ClickHouse passwords
+
+`docker-compose.yml` no longer passes `CLICKHOUSE_PASSWORD`, the unrestricted `default` user's, to the ingest and dashboard containers. They connect as `yavio_ingest`, `yavio_rollup`, `yavio_dashboard` and `yavio_eraser`, so `CLICKHOUSE_INGEST_PASSWORD` and `CLICKHOUSE_DASHBOARD_PASSWORD` are now required, and Compose names the one that is missing. A `.env` from `./scripts/setup-env.sh` has them already. Otherwise, or if one of them is the same as `CLICKHOUSE_PASSWORD`, give it a value of its own:
+
+```bash
+openssl rand -hex 24                     # one new value per variable, into .env
+docker compose stop ingest dashboard     # ingest writes what it still holds
+docker compose run --rm migrate          # applies the passwords to the ClickHouse users
+docker compose up -d
+```
+
+Stop the two services first: a running ingest could not write its events once its password has changed. The SDK retries what it cannot send meanwhile.
+
 ### ClickHouse 26.8.72.6 and faster deletes
 
 A patch release of ClickHouse 26.8, and a new config file, `packages/db/clickhouse/config.d/background-tasks.xml`, that `docker-compose.yml` mounts. With it, erasing the data of a deleted project, workspace or account takes minutes instead of hours on a small server. `docker compose pull clickhouse && docker compose up -d` recreates the ClickHouse container. While it restarts, for some seconds, the dashboard shows no analytics and ingest keeps new events in memory; it writes them once ClickHouse is back. If you maintain your own Compose file, add the mount and restart ClickHouse.
