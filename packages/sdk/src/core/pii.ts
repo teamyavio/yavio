@@ -38,7 +38,7 @@ export function stripPii<T>(data: T): T {
     chars += 1;
     if (typeof value === "string") {
       chars += value.length;
-      // The SDK's rules: dashed SSNs only, no ITIN or address pattern. A
+      // The SDK's rules: ingest's without the address pattern. A
       // string that is exactly a valid traceparent comes back unchanged.
       return stripPiiString(value, "sdk").result;
     }

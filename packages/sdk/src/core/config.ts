@@ -51,9 +51,8 @@ const DEFAULT_CAPTURE: ResolvedCaptureConfig = {
  *
  * Be clear about what that does and does not imply. It says the model-level
  * deterrent was ineffective; it does NOT say the downstream layer covers the
- * gap. stripPii() matches credentials by name or shape and five shapes of PII (email, mod-97-valid IBAN, Luhn-valid card,
- * dashed US SSN, and phone numbers in US formats plus international ones grouped
- * like them; @yavio/shared/pii) and the clamp only bounds length, so the very examples above pass
+ * gap. stripPii() matches credentials by name or shape and five shapes of PII
+ * (email, IBAN, card, US SSN, phone number; @yavio/shared/pii) and the clamp only bounds length, so the very examples above pass
  * through both untouched. Removing this clause traded a weak control for none,
  * and that is a real trade rather than a free one.
  *

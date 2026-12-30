@@ -12,10 +12,9 @@
 import { redactSecretField, stripPiiString } from "@yavio/shared/pii";
 
 /**
- * Strip PII patterns from a single string value with ingest's rules (dashed,
- * spaced and bare SSNs, ITINs, street addresses on top of the SDK's). A
- * string that is exactly a valid traceparent is returned unchanged, not
- * redacted.
+ * Strip PII patterns from a single string value with ingest's rules (US street
+ * addresses on top of the SDK's). A string that is exactly a valid traceparent
+ * is returned unchanged, not redacted.
  */
 export function stripPiiFromString(value: string): { result: string; redacted: boolean } {
   return stripPiiString(value, "ingest");
