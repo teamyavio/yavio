@@ -53,9 +53,11 @@ export function WorkspaceSettingsContent({
         <MembersTab workspaceId={workspaceId} userRole={userRole} userId={userId} />
       )}
       {activeTab === "projects" && isMember && (
-        <ProjectsTab workspaceId={workspaceId} workspaceSlug={workspaceSlug} />
+        <ProjectsTab workspaceId={workspaceId} workspaceSlug={workspaceSlug} canManage={isAdmin} />
       )}
-      {activeTab === "api-keys" && isMember && <ApiKeysTab workspaceId={workspaceId} />}
+      {activeTab === "api-keys" && isMember && (
+        <ApiKeysTab workspaceId={workspaceId} canManage={isAdmin} />
+      )}
       {activeTab === "billing" && <BillingTab />}
     </div>
   );

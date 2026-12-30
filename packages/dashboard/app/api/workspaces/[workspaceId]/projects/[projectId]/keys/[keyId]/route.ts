@@ -1,4 +1,5 @@
 import { getServerSession } from "@/lib/auth/get-session";
+import { hasRole } from "@/lib/auth/role-hierarchy";
 import { checkWorkspaceAccess } from "@/lib/auth/workspace-access";
 import { getDb } from "@/lib/db";
 import { apiKeys } from "@yavio/db/schema";
@@ -39,7 +40,7 @@ export async function DELETE(_request: Request, routeContext: RouteContext) {
   const auth = await authenticate(routeContext);
   if ("error" in auth) return auth.error;
 
-  if (auth.access.role === "viewer") {
+  if (!hasRole(auth.access.role, "admin")) {
     return NextResponse.json(
       { error: "Insufficient role", code: ErrorCode.DASHBOARD.INSUFFICIENT_ROLE },
       { status: 403 },

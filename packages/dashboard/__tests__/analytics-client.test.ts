@@ -43,6 +43,8 @@ describe("queryAnalytics", () => {
           output_format_json_quote_64bit_integers: 1,
           SQL_workspace_id: "ws_123",
           SQL_project_id: "proj_456",
+          max_memory_usage: String(2 * 1024 ** 3),
+          readonly: "1",
         },
         format: "JSONEachRow",
       }),

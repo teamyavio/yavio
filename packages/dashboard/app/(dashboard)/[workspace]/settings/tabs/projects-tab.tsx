@@ -54,6 +54,8 @@ import useSWR from "swr";
 interface ProjectsTabProps {
   workspaceId: string;
   workspaceSlug: string;
+  /** Admins manage projects; members see them. */
+  canManage: boolean;
 }
 
 interface Project {
@@ -79,7 +81,7 @@ const fetcher = (url: string) =>
     return r.json();
   });
 
-export function ProjectsTab({ workspaceId, workspaceSlug }: ProjectsTabProps) {
+export function ProjectsTab({ workspaceId, workspaceSlug, canManage }: ProjectsTabProps) {
   const { data, isLoading, mutate } = useSWR<{ projects: Project[] }>(
     `/api/workspaces/${workspaceId}/projects`,
     fetcher,
@@ -97,23 +99,29 @@ export function ProjectsTab({ workspaceId, workspaceSlug }: ProjectsTabProps) {
         <CardHeader className="flex flex-row items-center justify-between">
           <div>
             <CardTitle>Projects</CardTitle>
-            <CardDescription>Manage projects within this workspace.</CardDescription>
+            <CardDescription>
+              {canManage
+                ? "Manage projects within this workspace."
+                : "The projects of this workspace. Admins can change them."}
+            </CardDescription>
           </div>
-          <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-            <DialogTrigger asChild>
-              <Button size="sm">
-                <Plus className="mr-1 h-4 w-4" />
-                New Project
-              </Button>
-            </DialogTrigger>
-            <CreateProjectDialog
-              workspaceId={workspaceId}
-              onSuccess={() => {
-                setCreateOpen(false);
-                mutate();
-              }}
-            />
-          </Dialog>
+          {canManage && (
+            <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+              <DialogTrigger asChild>
+                <Button size="sm">
+                  <Plus className="mr-1 h-4 w-4" />
+                  New Project
+                </Button>
+              </DialogTrigger>
+              <CreateProjectDialog
+                workspaceId={workspaceId}
+                onSuccess={() => {
+                  setCreateOpen(false);
+                  mutate();
+                }}
+              />
+            </Dialog>
+          )}
         </CardHeader>
         <CardContent>
           {isLoading ? (
@@ -142,24 +150,26 @@ export function ProjectsTab({ workspaceId, workspaceSlug }: ProjectsTabProps) {
                     <TableCell>{retentionLabel(project.retentionMonths)}</TableCell>
                     <TableCell>{new Date(project.createdAt).toLocaleDateString()}</TableCell>
                     <TableCell>
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <Button variant="ghost" size="sm" className="h-8 w-8 p-0">
-                            <MoreHorizontal className="h-4 w-4" />
-                          </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                          <DropdownMenuItem onClick={() => setEditTarget(project)}>
-                            Edit
-                          </DropdownMenuItem>
-                          <DropdownMenuItem
-                            className="text-destructive"
-                            onClick={() => setDeleteTarget(project)}
-                          >
-                            Delete
-                          </DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
+                      {canManage && (
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button variant="ghost" size="sm" className="h-8 w-8 p-0">
+                              <MoreHorizontal className="h-4 w-4" />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            <DropdownMenuItem onClick={() => setEditTarget(project)}>
+                              Edit
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              className="text-destructive"
+                              onClick={() => setDeleteTarget(project)}
+                            >
+                              Delete
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      )}
                     </TableCell>
                   </TableRow>
                 ))}

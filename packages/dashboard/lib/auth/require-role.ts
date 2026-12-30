@@ -2,14 +2,8 @@ import { ErrorCode } from "@yavio/shared/error-codes";
 import type { WorkspaceRole } from "@yavio/shared/validation";
 import { NextResponse } from "next/server";
 import { getServerSession } from "./get-session";
+import { hasRole } from "./role-hierarchy";
 import { checkWorkspaceAccess } from "./workspace-access";
-
-const ROLE_HIERARCHY: Record<WorkspaceRole, number> = {
-  owner: 4,
-  admin: 3,
-  member: 2,
-  viewer: 1,
-};
 
 export interface AuthContext {
   userId: string;
@@ -40,7 +34,7 @@ export function withRole(minimumRole: WorkspaceRole) {
         );
       }
 
-      if (ROLE_HIERARCHY[access.role] < ROLE_HIERARCHY[minimumRole]) {
+      if (!hasRole(access.role, minimumRole)) {
         return NextResponse.json(
           { error: "Insufficient role", code: ErrorCode.DASHBOARD.INSUFFICIENT_ROLE },
           { status: 403 },
