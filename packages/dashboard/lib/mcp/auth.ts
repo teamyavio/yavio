@@ -36,10 +36,12 @@ function bearerFrom(request: Request): string | undefined {
 
 /**
  * Verify ahead of mcp-handler so infrastructure failures can surface as 503.
- * Throws McpUnavailableError; never throws for a merely invalid token.
+ * Throws McpUnavailableError; returns false for a merely invalid token.
  */
-export async function preflightMcpAuth(request: Request): Promise<void> {
-  verified.set(request, await resolveBearer(bearerFrom(request)));
+export async function preflightMcpAuth(request: Request): Promise<boolean> {
+  const auth = await resolveBearer(bearerFrom(request));
+  verified.set(request, auth);
+  return auth !== undefined;
 }
 
 export interface McpAuthContext {

@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { MAX_ATTEMPTS } from "@/lib/auth/account-lockout";
 import { MAX_CONFIRMATION_MAILS, deleteExpiredSignUps } from "@/lib/auth/email-confirmation";
 import { hashResetToken } from "@/lib/auth/password-reset";
 import { decodeSession } from "@/lib/auth/session-token";
@@ -8,6 +9,7 @@ import { type Database, createDb } from "@yavio/db/client";
 import {
   apiKeys,
   invitations,
+  loginAttempts,
   oauthAccounts,
   projects,
   users,
@@ -130,7 +132,9 @@ describe.skipIf(!pgUrl)("email confirmation", () => {
   it("counts wrong passwords on the confirmation page like failed logins", async () => {
     await register(email);
     const token = tokenIn(mailsTo(email)[0]);
-    for (let i = 0; i < 10; i++) await verify(token, "wrong-password");
+    // From other addresses, as each request here has its own.
+    await db.insert(loginAttempts).values(Array(MAX_ATTEMPTS - 1).fill({ email }));
+    expect((await verify(token, "wrong-password")).status).toBe(400);
     expect(await verify(token)).toEqual({ status: 429, code: "YAVIO-3003" });
   });
 
@@ -162,14 +166,15 @@ describe.skipIf(!pgUrl)("email confirmation", () => {
   it("gives an address free again when it was not confirmed in time", async () => {
     await register(email);
     const first = (await account()).id;
-    expect((await register(email)).status).toBe(409);
+    await register(email);
+    expect((await account()).id).toBe(first);
 
     await expire();
     await expect(login(email)).rejects.toMatchObject({ code: "unconfirmed_expired" });
     expect((await verify(tokenIn(mailsTo(email)[0]))).status).toBe(400);
     expect((await register(email)).status).toBe(201);
     expect((await account()).id).not.toBe(first);
-    expect((await verify(tokenIn(mailsTo(email)[1]))).status).toBe(200);
+    expect((await verify(tokenIn(mailsTo(email)[2]))).status).toBe(200);
   });
 
   it("counts a password reset by email as confirmation", async () => {
@@ -202,8 +207,36 @@ describe.skipIf(!pgUrl)("email confirmation", () => {
 
     const later = new Date(Date.now() + 1000 * HOUR);
     await deleteExpiredSignUps(db, { now: later, email });
-    expect((await register(email)).status).toBe(409);
     expect(await login(email)).not.toBeNull();
+  });
+
+  it("answers a sign-up for an address with an account like any other, and mails the owner", async () => {
+    const created = await register(email);
+    await verify(tokenIn(mailsTo(email)[0]));
+    const before = await account();
+    sendEmail.mockClear();
+
+    for (let i = 0; i < 5; i++) expect(await register(email)).toEqual(created);
+    expect(await account()).toEqual(before);
+    // An address gets three of these mails an hour at most.
+    expect(mailsTo(email)).toHaveLength(3);
+    const [, subject, html] = mailsTo(email)[0];
+    expect(subject).toBe("You already have a Yavio account");
+    expect(html).toContain("https://yavio.test/forgot-password");
+    expect(html).not.toContain("Jane");
+  });
+
+  it("says that the mail could not be sent, with and without an account", async () => {
+    sendEmail.mockResolvedValue(false);
+    const created = await register(email);
+    expect(created.body).toMatchObject({ confirmEmail: true, emailSent: false });
+    expect(await register(email)).toEqual(created);
+  });
+
+  it("names an address that has an account without SMTP", async () => {
+    vi.stubEnv("SMTP_HOST", "");
+    await register(email);
+    expect((await register(email)).status).toBe(409);
   });
 
   describe("with an invitation", () => {
@@ -238,6 +271,8 @@ describe.skipIf(!pgUrl)("email confirmation", () => {
       expect((await register(email, token)).body).toMatchObject({ confirmEmail: false });
       expect(mailsTo(email)).toHaveLength(1);
       expect(await login(email)).not.toBeNull();
+      // Whoever holds the emailed link reads the address's mail.
+      expect((await register(email, token)).status).toBe(409);
 
       const { id } = await account();
       signedIn.as = { userId: id, email, name: null, sessionVersion: 0 };
@@ -385,7 +420,7 @@ describe.skipIf(!pgUrl)("email confirmation", () => {
 
       await traces[trace]({ userId, workspaceId, projectId, otherWorkspace });
       expect(await deleteExpiredSignUps(db, { email })).toBe(0);
-      expect((await register(email)).status).toBe(409);
+      await register(email);
       expect((await account()).id).toBe(userId);
     });
 

@@ -107,8 +107,8 @@ Next.js 16 (yavio-dashboard container, port 3000)
 
 | Flow | Method | Details |
 |------|--------|---------|
-| Register | Email + password | Create account → verify email (mandatory) → create default workspace. Users cannot access the dashboard, create workspaces, generate API keys, or ingest events until email is verified. Unverified accounts are auto-deleted after 24 hours. Signing in with the right password sends a new link (5 mails per sign-up at most). The link opens a page that asks for the password chosen at sign-up, so neither a mail scanner nor the owner of an address somebody else signed up with activates the account. A sign-up from an emailed invitation, and a password reset by email, confirm the address too; an invitation link an admin passes on by hand does not. |
-| Login | Email + password | Session cookie (httpOnly, secure, SameSite=Lax) |
+| Register | Email + password | Create account → verify email (mandatory) → create default workspace. Users cannot access the dashboard, create workspaces, generate API keys, or ingest events until email is verified. Unverified accounts are auto-deleted after 24 hours. Signing in with the right password sends a new link (5 mails per sign-up at most). The link opens a page that asks for the password chosen at sign-up, so neither a mail scanner nor the owner of an address somebody else signed up with activates the account. A sign-up from an emailed invitation, and a password reset by email, confirm the address too; an invitation link an admin passes on by hand does not. A sign-up for an address that already has an account gets the same answer as any other, and the owner of the address an email saying so (3 per hour at most). Without SMTP, or with an emailed invitation to that address, the answer is `409`. |
+| Login | Email + password | Session cookie (httpOnly, secure, SameSite=Lax). An account takes 10 wrong passwords in 15 minutes from one network (an IPv4 address or an IPv6 /64) and 50 from all networks together; further attempts are refused without checking the password. The answer and its timing are the same with and without an account. |
 | OAuth | GitHub, Google | Link to existing account or create new. Auto-create workspace on first login. |
 | Invite | Email link | Invited user clicks link → register or login → auto-join workspace with assigned role |
 | Forgot password | Email reset link | Time-limited token (1 hour). Invalidates on use. |
@@ -435,11 +435,17 @@ All API routes are rate-limited to protect against abuse and prevent expensive C
 | Analytics query routes | 60 requests | 1 minute | Session user ID |
 | Live Feed (SSE) | 5 concurrent connections | — | Session user ID |
 | Workspace / Project / Key management | 30 requests | 1 minute | Session user ID |
+| MCP (`/api/mcp`) | 60 requests | 1 minute | Bearer token, or IP address without one |
+| MCP, tokens that were not accepted | 300 different tokens, then 5 per second | — | IP address |
 | Billing | 20 requests | 1 minute | Session user ID |
 | Stripe webhook | 100 requests | 1 minute | IP address |
 | Health | 60 requests | 1 minute | IP address |
 
 **Implementation:** Use a middleware-based rate limiter (e.g., `@upstash/ratelimit` with in-memory or Redis store). Rate limit responses return `429 Too Many Requests` with a `Retry-After` header. Analytics routes should also debounce rapid filter changes on the client side (300ms debounce recommended).
+
+### 7.9.10a Response Headers
+
+`proxy.ts` sets the security headers on every page and API response; only Next.js's own files and the app's icons go without. The `Content-Security-Policy` allows scripts by a nonce that is new for each response, so every page is rendered per request. `form-action` is left out on `/oauth/authorize`, whose form ends in a redirect to the MCP client.
 
 ### 7.9.11 Route Summary
 

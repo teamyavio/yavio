@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clientIp, clientIpKey, parseIp } from "../lib/security/client-ip";
+import { clientIp, clientIpKey, networkOf, parseIp } from "../lib/security/client-ip";
 
 const from = (headers: Record<string, string>) => ({ headers: new Headers(headers) });
 

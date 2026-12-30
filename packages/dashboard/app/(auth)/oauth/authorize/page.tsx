@@ -7,7 +7,7 @@ import { RenderAuthorizeError, validateAuthorizeRequest } from "@/lib/oauth/auth
 import { sanitizeClientName } from "@/lib/oauth/display";
 import { rateLimitConfigs } from "@/lib/rate-limit/config";
 import { RateLimiter } from "@/lib/rate-limit/rate-limiter";
-import { clientIp } from "@/lib/security/client-ip";
+import { clientIpKey } from "@/lib/security/client-ip";
 import { workspaceMembers, workspaces } from "@yavio/db/schema";
 import { eq } from "drizzle-orm";
 import { headers } from "next/headers";
@@ -80,7 +80,7 @@ export default async function AuthorizePage({
   const params = authorizeValues(await searchParams);
 
   const requestHeaders = await headers();
-  if (!limiter.consume(clientIp({ headers: requestHeaders })).allowed) {
+  if (!limiter.consume(clientIpKey({ headers: requestHeaders })).allowed) {
     return <ErrorCard message="Too many authorization requests. Wait a moment and try again." />;
   }
 

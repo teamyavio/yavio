@@ -37,7 +37,7 @@ import {
 import { queryToolList } from "@/lib/queries/tools";
 import { rateLimitConfigs } from "@/lib/rate-limit/config";
 import { RateLimiter } from "@/lib/rate-limit/rate-limiter";
-import { clientIp } from "@/lib/security/client-ip";
+import { clientIpKey } from "@/lib/security/client-ip";
 import { projects, workspaces } from "@yavio/db/schema";
 import { withYavio } from "@yavio/sdk";
 import { eq } from "drizzle-orm";
@@ -420,6 +420,24 @@ const authHandler = withMcpAuth(handler, verifyMcpBearerToken, {
 const limiter = new RateLimiter(rateLimitConfigs.analytics);
 limiter.start();
 
+// Tokens that were not accepted: each has the same budget as a good one, and
+// its first use counts towards the client address.
+const rejected = new RateLimiter(rateLimitConfigs.analytics);
+rejected.start();
+const rejectedByAddress = new RateLimiter(rateLimitConfigs.mcpRejected);
+rejectedByAddress.start();
+
+function rateLimited(retryAfterMs: number): Response {
+  return Response.json(
+    {
+      jsonrpc: "2.0",
+      error: { code: -32000, message: "Rate limited, retry shortly" },
+      id: null,
+    },
+    { status: 429, headers: { "Retry-After": String(Math.ceil(retryAfterMs / 1000)) } },
+  );
+}
+
 async function route(
   request: Request,
   { params }: { params: Promise<{ transport: string }> },
@@ -441,23 +459,30 @@ async function route(
     .get("authorization")
     ?.replace(/^Bearer\s+/i, "")
     .trim();
-  const limiterKey = presented ? `t:${hashToken(presented)}` : `ip:${clientIp(request)}`;
-  const limit = limiter.consume(limiterKey);
-  if (!limit.allowed) {
-    return Response.json(
-      {
-        jsonrpc: "2.0",
-        error: { code: -32000, message: "Rate limited, retry shortly" },
-        id: null,
-      },
-      { status: 429, headers: { "Retry-After": String(Math.ceil(limit.retryAfterMs / 1000)) } },
-    );
+  const address = clientIpKey(request);
+  const key = presented ? `t:${hashToken(presented)}` : `ip:${address}`;
+
+  // Whether a token is good is not known before it is looked up. One seen lately
+  // is held to its own budget. A new one also needs its address to have some
+  // left, so sending another token each time gains nothing, while tokens in use
+  // keep working next to it.
+  const known =
+    !presented || limiter.knows(key) ? limiter : rejected.knows(key) ? rejected : undefined;
+  if (known) {
+    const limit = known.consume(key);
+    if (!limit.allowed) return rateLimited(limit.retryAfterMs);
+  } else if (!rejectedByAddress.hasLeft(address)) {
+    return rateLimited(1000);
   }
 
   try {
     // Verify BEFORE mcp-handler: it converts every throw from its verifyToken
     // hook into 401 invalid_token, which clients read as "grant is dead".
-    await preflightMcpAuth(request);
+    const valid = await preflightMcpAuth(request);
+    if (!known) {
+      (valid ? limiter : rejected).consume(key);
+      if (!valid) rejectedByAddress.consume(address);
+    }
     return await authHandler(request);
   } catch (err) {
     if (err instanceof McpUnavailableError) {

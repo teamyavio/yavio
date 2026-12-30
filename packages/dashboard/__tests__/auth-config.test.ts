@@ -25,7 +25,7 @@ vi.mock("@/lib/db", () => ({
 }));
 
 import { authConfig } from "../lib/auth/config";
-import { PasswordBusyError } from "../lib/auth/password";
+import { NO_ACCOUNT_HASH, PasswordBusyError } from "../lib/auth/password";
 
 type Authorize = (credentials: unknown, request: Request) => Promise<Record<string, unknown>>;
 const { authorize } = authConfig.providers.at(-1) as unknown as { authorize: Authorize };
@@ -75,6 +75,15 @@ describe("login", () => {
     expect(await login()).toBeNull();
     expect(mocks.attempt).toHaveBeenCalledTimes(2);
     expect(mocks.release).not.toHaveBeenCalled();
+  });
+
+  it("checks a password without an account too", async () => {
+    mocks.verify.mockResolvedValue(true);
+    for (const rows of [[], [{ id: "u-2", email: "user@test.local", passwordHash: null }]]) {
+      mocks.rows = rows;
+      expect(await login()).toBeNull();
+      expect(mocks.verify).toHaveBeenLastCalledWith("password-1", NO_ACCOUNT_HASH);
+    }
   });
 
   it("checks no password while the account is locked", async () => {

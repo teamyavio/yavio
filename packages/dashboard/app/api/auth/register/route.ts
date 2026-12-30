@@ -4,6 +4,7 @@ import {
   newConfirmBy,
   sendConfirmation,
 } from "@/lib/auth/email-confirmation";
+import { mailExistingAccount } from "@/lib/auth/existing-account";
 import { hashPassword } from "@/lib/auth/password";
 import { registerSchema } from "@/lib/auth/validation";
 import { getDb } from "@/lib/db";
@@ -53,22 +54,31 @@ export const POST = authRoute("register", "authLogin", async (request) => {
   // A sign-up that was not confirmed in time gives its address free again.
   await deleteExpiredSignUps(db, { email });
 
-  // Check if email is already registered
+  const invited = await cameFromInvitationEmail(email, inviteToken);
+  const passwordHash = await hashPassword(password);
+
   const existing = await db
     .select({ id: users.id })
     .from(users)
     .where(eq(users.email, email))
     .limit(1);
   if (existing.length > 0) {
+    // Whether an address has an account is told only to whoever reads its mail.
+    // Without SMTP there is no other way to tell than here.
+    if (isEmailConfigured() && !invited) {
+      const emailSent = await mailExistingAccount(email);
+      return NextResponse.json(
+        { message: "Account created", confirmEmail: true, emailSent },
+        { status: 201 },
+      );
+    }
     return NextResponse.json(
       { error: "Email already registered", code: ErrorCode.DASHBOARD.EMAIL_ALREADY_REGISTERED },
       { status: 409 },
     );
   }
 
-  const passwordHash = await hashPassword(password);
-
-  const emailVerified = !isEmailConfigured() || (await cameFromInvitationEmail(email, inviteToken));
+  const emailVerified = !isEmailConfigured() || invited;
   const confirmBy = emailVerified ? null : newConfirmBy();
 
   // Create user, default workspace, and membership in a transaction
