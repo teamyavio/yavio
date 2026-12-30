@@ -76,23 +76,23 @@ const CARDS: Row[] = [
 const SSNS: Row[] = [
   ["SSN: 123-45-6789", `SSN: ${SSN}`],
   ["ssn_123-45-6789", `ssn_${SSN}`],
-  // The SDK matches dashed SSNs only (#193); ingest spaced and bare ones too.
-  ["SSN: 123 45 6789", "SSN: 123 45 6789", `SSN: ${SSN}`],
-  ["SSN: 123456789", "SSN: 123456789", `SSN: ${SSN}`],
-  // The bare nine digits keep their `\b` boundaries in ingest (#182, A1):
+  // Spaced and bare ones: until #193 only in ingest.
+  ["SSN: 123 45 6789", `SSN: ${SSN}`],
+  ["SSN: 123456789", `SSN: ${SSN}`],
+  // The bare nine digits keep their `\b` boundaries (#182, A1):
   // ids glued to a word are not cut, and `ssn_123456789` stays unredacted, as before.
   ["order_123456789", "order_123456789"],
   ["KD123456789", "KD123456789"],
   ["ssn_123456789", "ssn_123456789"],
   ["order_912345678", "order_912345678"],
-  // ITINs: the SDK's dashed SSN pattern has no area exclusion, ingest has ITIN.
+  // ITINs, and area numbers that are never issued (#193).
   ["ITIN: 912-34-5678", `ITIN: ${SSN}`],
-  ["ITIN: 912345678", "ITIN: 912345678", `ITIN: ${SSN}`],
-  ["000-12-3456", SSN, "000-12-3456"],
+  ["ITIN: 912345678", `ITIN: ${SSN}`],
+  ["000-12-3456", "000-12-3456"],
   // Only the fully separated form uses the #182 boundary; one separator keeps
   // `\b` like the bare form (review round 2): ids are not cut.
   ["SSN:123-45-6789", `SSN:${SSN}`],
-  ["SSN: 123-456789", "SSN: 123-456789", `SSN: ${SSN}`],
+  ["SSN: 123-456789", `SSN: ${SSN}`],
   ["ABC123-456789", "ABC123-456789"],
   ["order_123-456789", "order_123-456789"],
   ["GKS66905-4537", "GKS66905-4537"],
@@ -173,17 +173,18 @@ const OTHER: Row[] = [
 
 /** Documented ambiguities and misses: pinned so a change is a decision. */
 const DOCUMENTED: Row[] = [
-  // A standalone ten-digit number is a phone number, an id or an epoch
-  // second alike (#192).
-  ["ORD-2026-1234567890", `ORD-2026-${P}`],
-  ['{"created":1761484800}', `{"created":${P}}`],
+  // A standalone ten-digit number is a phone number or an id alike, unless it
+  // starts with 1: no area code does, every epoch second does (#192).
+  ["ORD-2026-2234567890", `ORD-2026-${P}`],
+  ["ORD-2026-1234567890", "ORD-2026-1234567890"],
+  ['{"created":1761484800}', '{"created":1761484800}'],
   // The NANP `1-` before a dashed ten-digit number stays.
   ["1-800-555-1234", `1-${P}`],
   // A 12-15-digit number that does not start with 1 is a phone number (EAN-13).
   ["EAN 4006381333931", `EAN ${P}`],
   // Letters on the right end no number, nor does a word of letters a-f only
   // on the left: the price of not cutting hex ids.
-  ["5551234567x12", "5551234567x12"],
+  ["5551234567ab", "5551234567ab"],
   ["abc5551234567", "abc5551234567"],
   ["cafe5551234567", "cafe5551234567"],
   ["cafe4111111111111112", "cafe4111111111111112"],
@@ -199,37 +200,39 @@ const DOCUMENTED: Row[] = [
   ["card 4111 1111 1111 1112", "card 4111 1111 1111 1112"],
   // Numbers with digits after a double-encoded escape are cut as after a
   // single one: an encoded path id.
-  ["%252Forders%252F1234567890", `%252Forders%252F${P}`],
-  // A UUID glued to a letter is not masked.
-  ["x21165216-7349-4227-981e-df7d3bf851dc", `x${CC}-981e-df7d3bf851dc`],
+  ["%252Forders%252F2234567890", `%252Forders%252F${P}`],
+  // A UUID glued to a letter is not masked; its digits are no card number
+  // since the issuer is checked (#190), but would be with a card's prefix.
+  ["x21165216-7349-4227-981e-df7d3bf851dc", "x21165216-7349-4227-981e-df7d3bf851dc"],
   // A fully separated SSN glued to a word is still an SSN.
   ["XBG109-09-1527", `XBG${SSN}`],
   // A phone can start inside an escape's own digits: over-redaction, the
   // escape is cut but nothing is left. Forbidding it loses more than it saves:
   // `(890)%20567-5540` and `50%555-123-4567` are only caught that way.
   ["Call%20me%20at%205551234567", `Call%20me%20at%${P}`],
-  ["(890)%20567-5540", "(890)%20567-5540", `(890)%${SSN}`],
+  ["(890)%20567-5540", `(890)%${SSN}`],
   ["50%555-123-4567", `50%${P}`],
   // A word right after an escape is standing alone: a path segment like
   // `/user1234567890`, url-encoded, is cut as it is decoded.
-  ["%2Fuser1234567890", `%2Fuser${P}`],
-  // A Luhn-valid card candidate inside an escape wins over the card after
-  // it: the last group stays (better than before #182, which left two).
-  ['{"t":"\\u00224111 1111 1111 1111\\u0022"}', `{"t":"\\u${CC} 1111\\u0022"}`],
-  ['{"t":"Card\\u00204799 56605796 5730"}', `{"t":"Card\\u${CC} 5730"}`],
-  // The same inside a URL escape, as before #182 (review round 4).
-  ["Card%3A%205555-5555-5555-4444", `Card%3A%${CC}-4444`],
+  ["%2Fuser2234567890", `%2Fuser${P}`],
+  // The escape's digits in front are no issuer's prefix (#190): the card after
+  // it is taken whole. Before, its last group stayed.
+  ['{"t":"\\u00224111 1111 1111 1111\\u0022"}', `{"t":"\\u0022${CC}\\u0022"}`],
+  ['{"t":"Card\\u00204799 56605796 5730"}', `{"t":"Card\\u0020${CC}"}`],
+  ["Card%3A%205555-5555-5555-4444", `Card%3A%20${CC}`],
   // A bare nine-digit SSN or ITIN, or one with a single separator, keeps its
   // `\b` boundaries (A1): after `\u00a0` it is not redacted. Before #182 the
   // phone pattern caught it by taking the escape's last `0`.
   ['{"t":"SSN\\u00a0912345678"}', '{"t":"SSN\\u00a0912345678"}'],
   ['{"t":"SSN\\u00a012345-6789"}', '{"t":"SSN\\u00a012345-6789"}'],
-  // Separators other than `-`, `.` and whitespace are not taken (#189).
-  ["Tel. 07141/1234567", "Tel. 07141/1234567"],
-  // Groupings other than 3/4 + 3 + 4 are not matched (#189).
-  ["Tel: 030 12345678", "Tel: 030 12345678"],
-  ["0171 123 45 67", "0171 123 45 67"],
-  ["+44 20 7946 0958", "+44 20 7946 0958"],
+  // Groups without a trunk 0 or a country code are as often an amount or an
+  // id: a number only after a label (#189).
+  ["612 34 56 78", "612 34 56 78"],
+  ["123 456 789", "123 456 789"],
+  ["555-1234", "555-1234"],
+  ["Tel: 612 34 56 78", `Tel: ${P}`],
+  // A coordinate with a zero in front has the shape of a US number.
+  ["+44.3279946 +074.8995491", `+44.3279946 +${P}`],
 ];
 
 const TABLE: Array<[string, Row[]]> = [
@@ -389,6 +392,14 @@ describe("pathological input (#182)", () => {
     // Review round 4: the retry after `%25`, the a-f word before a 5-digit group.
     ["%2520 and 18 digits, repeated", repeat(`%2520${"7".repeat(18)} `)],
     ["a-f word and 0 + 4 digits, repeated", repeat("cafe01234 ")],
+    // #189-#191: every group is a new start for a rejected candidate.
+    ["single digits, repeated", repeat("1 ")],
+    ["groups of four that fail Luhn, repeated", repeat("4111 ")],
+    ["a country code and short groups, repeated", repeat("+49 00 ")],
+    ["a trunk 0 and short groups, repeated", repeat("0171 0171 ")],
+    ["an IBAN's start, repeated", repeat("DE89 ")],
+    ["a phone label, repeated", repeat("Tel: ")],
+    ["a phone label and spaces, repeated", repeat(`Tel: 1${" ".repeat(50)}`)],
   ])("%s (100 KB) in under 1 s per flavor", (_case, value) => {
     for (const flavor of ["sdk", "ingest"] as const) {
       const start = performance.now();

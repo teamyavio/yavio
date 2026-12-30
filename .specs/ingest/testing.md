@@ -24,6 +24,10 @@
 | Phone (formatted) | `"Call (415) 555-2671"` | `"Call [PHONE_REDACTED]"` |
 | Phone (trunk 0, #182) | `"call 0171-1234567"` | `"call [PHONE_REDACTED]"` (not `0[PHONE_REDACTED]`) |
 | Phone glued to a word | `"Tel5551234567"` | `"Tel[PHONE_REDACTED]"` |
+| Phone, other groupings (#189) | `"030 12345678"`, `"+33 6 12 34 56 78"`, `"0171/1234567"`, `"5551234567x12"` | `"[PHONE_REDACTED]"` |
+| Phone without a prefix (#189) | `"Tel: 612 34 56 78"`, `"612 34 56 78"` | `"Tel: [PHONE_REDACTED]"`, unchanged |
+| Epoch seconds, ISBN-13 (#190, #192) | `"1761484800"`, `"978-3-16-148410-0"` | unchanged |
+| 19-digit card in groups (#190) | 4-4-4-4-3 digits, Luhn-valid | `"[CC_REDACTED]"` |
 | UUID (#182) | `"47e16ee3-3d22-430b-acb1-959114949231"` | unchanged (was `…-95[PHONE_REDACTED]`) |
 | Hex id (#182) | `"deadbeef5551234567"`, `"b7ad6b7169203331"` | unchanged |
 | Traceparent inside text (#182) | `"traceparent: 00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01, call 555-123-4567"` | the traceparent unchanged, `call [PHONE_REDACTED]` |

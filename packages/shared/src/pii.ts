@@ -12,31 +12,29 @@
  * 2. Email addresses, over the whole string.
  * 3. UUID-shaped and traceparent-shaped tokens standing alone are masked: the
  *    next patterns run on the text between them, never inside them.
- * 4. Between the masked tokens: IBANs (mod-97 checked), card numbers (13-19
- *    digits, Luhn checked; and any 16 digits in a row standing alone, without
- *    a Luhn check), US SSNs, US ITINs (ingest only), and phone numbers.
+ * 4. Between the masked tokens (checks in pii-numbers.ts): IBANs (country,
+ *    length, format and mod 97), card numbers (13-19 digits of a known issuer,
+ *    Luhn checked; and any 16 digits in a row standing alone, without either),
+ *    phone numbers with a country code, US SSNs and ITINs, phone numbers.
  * 5. US street addresses, over the whole string (ingest only).
  *
- * What is not matched (follow-ups): phone numbers grouped other than 3/4/5 +
- * 3 + 4 digits, such as `030 12345678`, `+33 6 12 34 56 78`, `0171 123 45 67`
- * or `07700 900 123`, a `/` between groups, and extensions (#189); 19-digit
- * cards and cards grouped with other spaces (no-break spaces), and a
- * Luhn-invalid card in groups (`4111 1111 1111 1112`; #190); the SDK's spaced
- * and bare SSNs (#193); in ingest, a bare or one-separator SSN/ITIN after a
- * `\u00a0`-style escape (A1); a phone number glued to a word of letters a-f
- * only unless it has a phone's shape (`cafe5551234567`), a Luhn-invalid
- * 16-digit run glued to one (`cafe4111111111111112`), a number glued to a
- * token of letters and digits (`ref1x5551234567`) or to a word of more than
- * 24 letters: the price of not cutting hex ids (see START). Wrongly matched:
- * a standalone 10-digit number such as an epoch second (#192), a
- * 12-15-digit number that does not start with 1 (an EAN-13), any 16 digits
- * in a row (an epoch in microseconds) and a Luhn-valid 13-19-digit number
- * (#190), IBAN-shaped hex (#191), a fully separated SSN glued to a word
+ * What is not matched: phone numbers without a trunk 0 or a country code in
+ * groups other than the US ones (`612 34 56 78`, `555-1234`) unless a label
+ * such as `Tel:` stands in front; a Luhn-invalid card in groups (`4111 1111
+ * 1111 1112`); a bare or one-separator SSN/ITIN after a `\u00a0`-style escape
+ * (A1); a phone number glued to a word of letters a-f only unless it has a
+ * phone's shape (`cafe5551234567`), a Luhn-invalid 16-digit run glued to one
+ * (`cafe4111111111111112`), a number glued to a token of letters and digits
+ * (`ref1x5551234567`) or to a word of more than 24 letters: the price of not
+ * cutting hex ids (see START). Wrongly matched: a standalone 10-digit number
+ * that does not start with 1 (an id), a bare nine-digit number (an SSN's
+ * shape), a 12-15-digit number that does not start with 1 (an EAN-13), any 16
+ * digits in a row (an epoch in microseconds), 9-12 digits in groups from a
+ * trunk 0 (`0123-456789`), a fully separated SSN glued to a word
  * (`XBG109-09-1527`), a word glued to a number after an escape (an encoded
- * path, `%2Fuser1234567890`), and an escape's own digits taken into a number
- * (`%20` + `5551234567` becomes `%[PHONE_REDACTED]`; a Luhn-valid card run
- * starting inside an escape leaves the card's last group: see
- * applyRetrying for why that start is not forbidden).
+ * path, `%2Fuser2234567890`), and an escape's own digits taken into a number
+ * (`%20` + `5551234567` becomes `%[PHONE_REDACTED]`: see applyRule for why
+ * that start is not forbidden).
  *
  * No regular expression with a lookbehind is written as a literal: a browser
  * without lookbehind support (Safari and iOS before 16.4) would fail to parse
@@ -45,6 +43,14 @@
  * redact nothing less than SDK 0.5.5 did (see legacyEngine).
  */
 
+import {
+  acceptCard,
+  acceptIban,
+  acceptInternational,
+  acceptLabelled,
+  acceptNational,
+  passesLuhn,
+} from "./pii-numbers.js";
 import { stripSecrets } from "./secrets.js";
 
 export { redactSecretField } from "./secrets.js";
@@ -58,50 +64,10 @@ export interface PiiStripResult {
   redacted: boolean;
 }
 
-/**
- * Luhn algorithm: whether a digit string is a plausible card number. Keeps
- * digit runs that are not card numbers (years, order numbers) intact.
- */
-function passesLuhn(digits: string): boolean {
-  let sum = 0;
-  let alternate = false;
-  for (let i = digits.length - 1; i >= 0; i--) {
-    let n = Number.parseInt(digits[i] as string, 10);
-    if (alternate) {
-      n *= 2;
-      if (n > 9) n -= 9;
-    }
-    sum += n;
-    alternate = !alternate;
-  }
-  return sum % 10 === 0;
-}
-
-/**
- * ISO 13616 IBAN check: move the first four characters to the end, map
- * letters to 10..35, and the number mod 97 must be 1. Filters out random
- * letter/digit strings of the right shape (#90).
- */
-function passesIbanCheck(candidate: string): boolean {
-  const iban = candidate.replace(/\s/g, "").toUpperCase();
-  if (iban.length < 15 || iban.length > 34) return false;
-  // Real BBANs are mostly digits (even GB/NL, whose bank codes are letters).
-  // Plain text like "AB12 test case data here" has the shape but no digits.
-  if ((iban.slice(4).match(/\d/g) ?? []).length < 8) return false;
-  const rearranged = iban.slice(4) + iban.slice(0, 4);
-  let remainder = 0;
-  for (const char of rearranged) {
-    const value = /\d/.test(char) ? char : String(char.charCodeAt(0) - 55);
-    for (const digit of value) {
-      remainder = (remainder * 10 + Number(digit)) % 97;
-    }
-  }
-  return remainder === 1;
-}
-
-function passesCardCheck(match: string): boolean {
+/** The check of the pre-#182 card pattern (legacyEngine). */
+function acceptLegacyCard(match: string): number {
   const digits = match.replace(/[\s-]/g, "");
-  return /^\d{13,19}$/.test(digits) && passesLuhn(digits);
+  return /^\d{13,19}$/.test(digits) && passesLuhn(digits) ? match.length : 0;
 }
 
 /**
@@ -193,6 +159,26 @@ const START_CARD = `(?=[\\d+(])(?:${[
 ].join("|")})`;
 /** Where it must end: not followed by a letter or digit. */
 const END = "(?![A-Za-z0-9])";
+/** A space, also a no-break, narrow or thin one. */
+const SPACE = "[ \\u00a0\\u202f\\u2009]";
+const SPACE_OR_DASH = "[- \\u00a0\\u202f\\u2009]";
+const PHONE_SEPARATOR = "[-./() \\u00a0\\u202f\\u2009]";
+/** `x12`, `ext. 12`, `Durchwahl 12` after a phone number (#189). */
+const EXTENSION =
+  "(?:[ ,]{0,2}(?:[xX]|[eE][xX][tT](?:\\.|ension)?|Durchwahl|DW)[ .:]{0,2}\\d{1,6})?";
+/** As END, and not before a colon and a digit: `030 12345678 10:30`. */
+const PHONE_END = `${END}(?!:\\d)`;
+/** What says that a phone number follows, up to the number. */
+const LABEL = String.raw`(?<![A-Za-z])(?:(?:[Tt]el(?:efon|ephone)?|TEL|[Ff]ax|FAX|[Ww]hats[Aa]pp)[\s.:=]|(?:[Pp]hone|PHONE|[Mm]obile?|MOBILE|[Hh]andy|[Cc]ell)(?:[ _-]?(?:[Nn]umber|[Nn]ummer|[Nn]o\.?|[Nn]r\.?))?\\{0,3}["']?\s{0,2}[:=])[\s:.]{0,3}\\{0,3}["']?`;
+
+/** `accept` on the number before an extension; with it, both are the match. */
+function withExtension(accept: (match: string) => number): (match: string) => number {
+  return (match) => {
+    const extension = /[ ,]{0,2}[A-Za-z]/.exec(match)?.index ?? match.length;
+    const end = accept(match.slice(0, extension));
+    return end === extension ? match.length : end;
+  };
+}
 
 /**
  * UUIDs (any version, any letter case) and traceparent-shaped values (any
@@ -205,12 +191,8 @@ const ID_MASK = `${STANDALONE}(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}
 interface Rule {
   pattern: RegExp;
   replacement: string;
-  validate?: (match: string) => boolean;
-  /**
-   * A candidate that fails validate() and began inside an escape is tried
-   * again one character later (see applyRetrying).
-   */
-  retryInsideEscape?: boolean;
+  /** How many leading characters of a match are the number (pii-numbers.ts). Default: all. */
+  accept?: (match: string) => number;
 }
 
 // IBANs, compact or in groups of four (#90). Before the card and phone
@@ -219,7 +201,7 @@ interface Rule {
 const IBAN: Rule = {
   pattern: /\b[A-Za-z]{2}\d{2}(?: ?[A-Za-z0-9]{4}){2,7}(?: ?[A-Za-z0-9]{1,4})?\b/g,
   replacement: IBAN_TOKEN,
-  validate: passesIbanCheck,
+  accept: acceptIban,
 };
 
 /**
@@ -249,13 +231,11 @@ interface Engine {
 /** The #182 patterns. Throws where the engine has no lookbehind. */
 function currentEngine(): Engine {
   const rx = (source: string) => new RegExp(source, "g");
-  const iban: Rule = { ...IBAN, retryInsideEscape: true };
-  // 13-19 digits with optional space or dash separators, Luhn checked.
+  // 13-19 digits, in groups or not, of a known issuer and Luhn checked.
   const card: Rule = {
-    pattern: rx(`${START_CARD}(?:\\d[ -]*?){13,19}${END}`),
+    pattern: rx(`${START_CARD}\\d(?:${SPACE_OR_DASH}*\\d){12,18}${END}`),
     replacement: CARD_TOKEN,
-    validate: passesCardCheck,
-    retryInsideEscape: true,
+    accept: acceptCard,
   };
   // Exactly 16 digits in a row, standing alone, whether or not they pass
   // Luhn: a card number with one mistyped digit always fails it, and so do
@@ -265,12 +245,7 @@ function currentEngine(): Engine {
     pattern: rx(`${START}\\d{16}${END}`),
     replacement: CARD_TOKEN,
   };
-  // SDK: dashed SSNs only, any area number (aligning with ingest: #193).
-  const ssnSdk: Rule = {
-    pattern: rx(`${START}\\d{3}-\\d{2}-\\d{4}${END}`),
-    replacement: SSN_TOKEN,
-  };
-  // Ingest: dashed, spaced and bare SSNs, without the never-issued area
+  // Dashed, spaced and bare SSNs (in the SDK too since #193), without the never-issued area
   // numbers 000, 666 and 900-999. Only the fully separated form
   // (`123-45-6789`, `123 45 6789`) uses START/END, so `ssn_123-45-6789` and
   // `SSN:123-45-6789` are redacted. Every other form, bare nine digits or one
@@ -278,17 +253,25 @@ function currentEngine(): Engine {
   // boundaries it had before #182 (decision A1, review round 2): on START/END,
   // ids like `order_123456789`, `KD123456789` or `ABC123-456789` would be cut,
   // so `ssn_123456789` stays unredacted as before.
-  const ssnIngest: Rule = {
+  const ssn: Rule = {
     pattern: rx(
       `${START}(?!000|666|9\\d{2})\\d{3}[- ]\\d{2}[- ]\\d{4}${END}|\\b(?!000|666|9\\d{2})\\d{3}[- ]?\\d{2}[- ]?\\d{4}\\b`,
     ),
     replacement: SSN_TOKEN,
   };
-  // Ingest: US ITINs, 9XX-XX-XXXX, same token as an SSN, with the SSN's
+  // US ITINs, 9XX-XX-XXXX, same token as an SSN, with the SSN's
   // boundaries per form.
   const itin: Rule = {
     pattern: rx(`${START}9\\d{2}[- ]\\d{2}[- ]\\d{4}${END}|\\b9\\d{2}[- ]?\\d{2}[- ]?\\d{4}\\b`),
     replacement: SSN_TOKEN,
+  };
+  // With a country code: any grouping, checked in acceptInternational (#189).
+  const international: Rule = {
+    pattern: rx(
+      `${START}(?:\\+|(?<!\\d[-./:,])00)[ (]{0,2}\\d(?:${PHONE_SEPARATOR}{0,3}\\d){6,16}${EXTENSION}${PHONE_END}`,
+    ),
+    replacement: PHONE_TOKEN,
+    accept: withExtension(acceptInternational),
   };
   // Phone numbers: an optional `+CC` or `00CC` and `(0)`, a first group of
   // 3-4 digits (so a trunk 0 or a leading 1 belongs to it: `0171 1234567`,
@@ -296,18 +279,44 @@ function currentEngine(): Engine {
   // (`07141 1234567`, review round 3), then 3 and 4 digits, each group
   // optionally separated by `-`, `.` or whitespace. Or a bare run of 12-15
   // digits that does not start with 1 (E.164 without the `+`: `491711234567`).
+  // Not a bare 10-digit run that starts with 1: no US area code does, every
+  // epoch second from 2001 to 2033 does (#192). Nor an ISBN-13 (#190).
   const phone: Rule = {
     pattern: rx(
-      `${START}(?:(?:\\+|00)\\d{1,3}[-.\\s]?(?:\\(0\\)[-.\\s]?)?)?\\(?(?:0\\d{4}|\\d{3,4})\\)?[-.\\s]?\\d{3}[-.\\s]?\\d{4}${END}|${START}(?:0|[2-9])\\d{11,14}${END}`,
+      `${START}(?!1\\d{9}${END}|97[89]\\d{10}${END})(?:(?:(?:\\+|00)\\d{1,3}[-.\\s]?(?:\\(0\\)[-.\\s]?)?)?(?:\\((?:0\\d{4}|\\d{3,4})\\)|(?:0\\d{4}|\\d{3,4})\\)?)[-.\\s]?\\d{3}[-.\\s]?\\d{4}|(?:0|[2-9])\\d{11,14})${EXTENSION}${PHONE_END}`,
     ),
     replacement: PHONE_TOKEN,
   };
+  // A trunk 0 and other groups (#189). After a two-digit prefix only the
+  // groupings in use: `01-02-2026 03` is a date.
+  const national: Rule = {
+    pattern: rx(
+      `(?<!\\d[-./:,])${START}(?:${[
+        // 01 23 45 67 89, 06.12.34.56.78
+        ...[SPACE, "\\.", "-"].map((sep) => `0[1-9](?:${sep}\\d{2}){4}`),
+        // 06 12345678, 01 2345678, 02 1234 5678, 09 123 4567, 02 123 45 67
+        `0[1-9]${SPACE_OR_DASH}(?:\\d{7,8}|\\d{4}${SPACE_OR_DASH}\\d{4}|\\d{3}${SPACE_OR_DASH}(?:\\d{4}|\\d{2}${SPACE_OR_DASH}\\d{2}))`,
+        // 030 12345678, 0171/123 45 67, (030) 1234-567, 07700 900 123
+        `(?:\\(0[1-9]\\d{1,3}\\)|0[1-9]\\d{1,3})(?:${SPACE_OR_DASH}|/){1,3}\\d{2,9}(?:${SPACE_OR_DASH}\\d{2,5}){0,3}`,
+      ].join("|")})${EXTENSION}${PHONE_END}`,
+    ),
+    replacement: PHONE_TOKEN,
+    accept: withExtension(acceptNational),
+  };
+  // Without a trunk 0 or a country code (`612 34 56 78`, `123 456 789`,
+  // `555-1234`) groups are as often an amount or an id: only after a label.
+  const labelled: Rule = {
+    pattern: rx(
+      `(?<=${LABEL})(?=[\\d(])\\(?\\d(?:${PHONE_SEPARATOR}{0,2}\\d){6,14}${EXTENSION}${PHONE_END}`,
+    ),
+    replacement: PHONE_TOKEN,
+    accept: withExtension(acceptLabelled),
+  };
+  // A number with a country code before the SSNs: `+55 11 91234-5678`.
+  const shared = [IBAN, card, card16, international, ssn, itin, phone, national, labelled];
   return {
     mask: new RegExp(ID_MASK, "gi"),
-    rules: {
-      sdk: [iban, card, card16, ssnSdk, phone],
-      ingest: [iban, card, card16, ssnIngest, itin, phone],
-    },
+    rules: { sdk: shared, ingest: shared },
   };
 }
 
@@ -322,7 +331,7 @@ function legacyEngine(): Engine {
   const card: Rule = {
     pattern: /\b(?:\d[ -]*?){13,19}\b/g,
     replacement: CARD_TOKEN,
-    validate: passesCardCheck,
+    accept: acceptLegacyCard,
   };
   const phone: Rule = {
     pattern: /(?:\+\d{1,3}[-.\s]?)?\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}\b/g,
@@ -363,53 +372,41 @@ function getEngine(): Engine {
  */
 const DIGIT = /\d/;
 
-/** A "%", a "%25" (review round 4) or a "\u" with up to three hex digits right before a candidate. */
-const INSIDE_ESCAPE = /(?:%(?:25)?|\\u[0-9A-Fa-f]{0,3})$/;
-
 /**
- * A validated rule whose candidate began inside an escape and failed its
- * check: the scan resumes one character after that start instead of after
- * the candidate (#182 review round 2). `Pay%20with%204111111111111111`: the
- * card candidate `204111…` (the escape's own `20` in front) fails Luhn, and the
- * card right after the escape would otherwise never be tried.
+ * One rule over the text. After a rejected candidate the scan resumes one
+ * character after its start instead of behind it: the number may begin at
+ * the next group (`1234 4111 1111 1111 1111`), or right after an escape whose
+ * own digits the candidate began with (`Pay%20with%204111111111111111`: the
+ * candidate `204111…` fails Luhn; #182 review round 2). Every pattern with a
+ * check is bounded, so this stays linear.
  *
  * Forbidding a start inside an escape instead was measured and lost more than
  * it saved: the escape's digits are what lets `(890)%20567-5540` (an encoded
  * space between the groups) be caught as `%[SSN_REDACTED]`, and a "%" glued to
  * a number is as often a percent sign as an escape (`50%555-123-4567`).
  */
-function applyRetrying(text: string, rule: Rule, hit: { redacted: boolean }): string {
-  const { pattern, replacement, validate } = rule;
+function applyRule(text: string, rule: Rule, hit: { redacted: boolean }): string {
+  const { pattern, replacement, accept } = rule;
   let out = "";
   let last = 0;
   pattern.lastIndex = 0;
   for (let m = pattern.exec(text); m !== null; m = pattern.exec(text)) {
-    if (validate?.(m[0]) !== false) {
-      out += text.slice(last, m.index) + replacement;
-      last = pattern.lastIndex;
-      hit.redacted = true;
-    } else if (INSIDE_ESCAPE.test(text.slice(Math.max(0, m.index - 5), m.index))) {
+    const length = accept ? accept(m[0]) : m[0].length;
+    if (length === 0) {
       pattern.lastIndex = m.index + 1;
+      continue;
     }
+    out += text.slice(last, m.index) + replacement;
+    last = m.index + length;
+    pattern.lastIndex = last;
+    hit.redacted = true;
   }
   return last === 0 ? text : out + text.slice(last);
 }
 
-/** Each rule over the running result; a failed validation keeps the match. */
 function applyRules(text: string, rules: readonly Rule[], hit: { redacted: boolean }): string {
   let result = text;
-  for (const rule of rules) {
-    if (rule.retryInsideEscape) {
-      result = applyRetrying(result, rule, hit);
-      continue;
-    }
-    const { pattern, replacement, validate } = rule;
-    result = result.replace(pattern, (match) => {
-      if (validate && !validate(match)) return match;
-      hit.redacted = true;
-      return replacement;
-    });
-  }
+  for (const rule of rules) result = applyRule(result, rule, hit);
   return result;
 }
 
