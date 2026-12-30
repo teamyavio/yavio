@@ -8,6 +8,8 @@ If you discover a security vulnerability in Yavio, please report it responsibly.
 
 Email: **contact@yavio.ai**
 
+Or [report it privately on GitHub](https://github.com/teamyavio/yavio/security/advisories/new).
+
 ### What to include
 
 - Description of the vulnerability
@@ -26,7 +28,7 @@ Email: **contact@yavio.ai**
 
 ### Process
 
-1. Report the vulnerability via email to contact@yavio.ai
+1. Report the vulnerability by email to contact@yavio.ai or privately on GitHub
 2. We will acknowledge receipt within 24 hours
 3. We will investigate and keep you updated on progress
 4. Once a fix is ready, we will coordinate disclosure with you

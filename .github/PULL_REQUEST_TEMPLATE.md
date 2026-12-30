@@ -38,6 +38,7 @@ Closes #
 
 ## Checklist
 
+- [ ] This PR is public: its text, commits, code and pasted output contain no customer names or figures, captured user data, details of a production deployment, credentials or unfixed vulnerabilities
 - [ ] My code follows the project's code style (`npx biome check .` passes)
 - [ ] I have added tests that cover my changes
 - [ ] All new and existing tests pass (`pnpm test`)
