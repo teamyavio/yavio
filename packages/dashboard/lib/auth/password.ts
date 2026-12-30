@@ -39,6 +39,9 @@ export async function hashPassword(password: string): Promise<string> {
   return queued(() => bcryptHash(password, { cost: COST_FACTOR }));
 }
 
+/** The hash of a random password nobody knows, for `verifyPassword` without an account. */
+export const NO_ACCOUNT_HASH = "$2b$12$1uJ6ctQ9FQz8urbfV8qOqObYedZgsMxbSK5shfNc/3U3AoYim2VoW";
+
 export async function verifyPassword(password: string, hash: string): Promise<boolean> {
   return queued(() => compare(password, hash));
 }

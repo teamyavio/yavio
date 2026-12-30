@@ -1,5 +1,5 @@
 import { validateCsrf } from "@/lib/security/csrf";
-import { securityHeaders } from "@/lib/security/headers";
+import { contentSecurityPolicy, securityHeaders } from "@/lib/security/headers";
 import { validateOrigin } from "@/lib/security/origin";
 import { ErrorCode } from "@yavio/shared/error-codes";
 import { type NextRequest, NextResponse } from "next/server";
@@ -50,10 +50,9 @@ function isPublicPath(pathname: string): boolean {
   return PUBLIC_PATHS.some((p) => pathname.startsWith(p));
 }
 
+/** Next.js's own files and the icons in app/. Any other path is a page or a route. */
 function isStaticAsset(pathname: string): boolean {
-  return (
-    pathname.startsWith("/_next") || pathname.startsWith("/favicon") || /\.\w+$/.test(pathname)
-  );
+  return pathname.startsWith("/_next/") || pathname === "/favicon.ico" || pathname === "/icon.svg";
 }
 
 export function proxy(request: NextRequest) {
@@ -63,9 +62,13 @@ export function proxy(request: NextRequest) {
     return NextResponse.next();
   }
 
-  const response = NextResponse.next();
+  const policy = contentSecurityPolicy(btoa(crypto.randomUUID()), pathname);
+  const requestHeaders = new Headers(request.headers);
+  requestHeaders.set("Content-Security-Policy", policy);
+  const response = NextResponse.next({ request: { headers: requestHeaders } });
 
   // Apply security headers
+  response.headers.set("Content-Security-Policy", policy);
   for (const [key, value] of Object.entries(securityHeaders)) {
     response.headers.set(key, value);
   }

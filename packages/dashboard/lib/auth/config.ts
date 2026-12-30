@@ -11,7 +11,7 @@ import Google from "next-auth/providers/google";
 import { beginPasswordAttempt } from "./account-lockout";
 import { YavioAdapter } from "./adapter";
 import { type Activation, activateOrRemind } from "./email-confirmation";
-import { PasswordBusyError, verifyPassword } from "./password";
+import { NO_ACCOUNT_HASH, PasswordBusyError, verifyPassword } from "./password";
 import { decodeSession } from "./session-token";
 import { loginSchema } from "./validation";
 
@@ -99,10 +99,12 @@ export const authConfig: NextAuthConfig = {
         const db = getDb();
         const rows = await db.select().from(users).where(eq(users.email, email)).limit(1);
         const user = rows[0];
-        if (!user?.passwordHash) return null;
+        const hash = user?.passwordHash;
 
         try {
-          if (!(await verifyPassword(password, user.passwordHash))) return null;
+          // Checked without an account too, so that the answer takes as long.
+          const matches = await verifyPassword(password, hash ?? NO_ACCOUNT_HASH);
+          if (!hash || !matches) return null;
         } catch (error) {
           if (!(error instanceof PasswordBusyError)) throw error;
           await attempt.release();

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { securityHeaders } from "../lib/security/headers";
+import { contentSecurityPolicy, securityHeaders } from "../lib/security/headers";
 
 // ── mocks ──────────────────────────────────────────────────────────
 vi.mock("@/lib/security/csrf", () => ({
@@ -84,9 +84,43 @@ describe("proxy middleware", () => {
     expect(res.headers.get("X-Frame-Options")).toBeNull();
   });
 
-  it("passes through files with extensions", () => {
-    const res = proxyFn(makeNextRequest("http://localhost:3000/logo.svg"));
+  it("passes through the app's icon", () => {
+    const res = proxyFn(makeNextRequest("http://localhost:3000/icon.svg?icon.1a2b"));
     expect(res.headers.get("X-Frame-Options")).toBeNull();
+  });
+
+  it("treats any other path with a dot like a page or a route", () => {
+    const page = proxyFn(
+      makeNextRequest("http://localhost:3000/acme/shop/tools/cart.add", {
+        cookies: { "authjs.session-token": "valid" },
+      }),
+    );
+    expect(page.headers.get("X-Frame-Options")).toBe("DENY");
+    expect(proxyFn(makeNextRequest("http://localhost:3000/acme/a.b")).status).toBe(307);
+    const write = makeNextRequest("http://localhost:3000/api/workspaces/a.b", { method: "PATCH" });
+    expect(proxyFn(write).status).toBe(403);
+  });
+
+  // ── Content-Security-Policy ──────────────────────────────────────
+  it("gives every response its own script nonce and hands it to the page", () => {
+    const policies = [1, 2].map(() => {
+      const res = proxyFn(
+        makeNextRequest("http://localhost:3000/login", {
+          headers: { "Content-Security-Policy": "script-src 'nonce-chosen-by-the-client'" },
+        }),
+      );
+      const policy = res.headers.get("Content-Security-Policy") ?? "";
+      expect(res.headers.get("x-middleware-request-content-security-policy")).toBe(policy);
+      return policy;
+    });
+    expect(policies[0]).toMatch(/script-src 'self' 'nonce-[\w+/=]{20,}' 'strict-dynamic';/);
+    expect(policies[0]).not.toContain("chosen-by-the-client");
+    expect(policies[0]).not.toBe(policies[1]);
+  });
+
+  it("limits where forms lead, except on the consent page", () => {
+    expect(contentSecurityPolicy("n", "/login")).toContain("form-action 'self'");
+    expect(contentSecurityPolicy("n", "/oauth/authorize")).not.toContain("form-action");
   });
 
   // ── security headers applied ─────────────────────────────────────

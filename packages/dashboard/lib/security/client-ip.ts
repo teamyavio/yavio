@@ -41,7 +41,12 @@ export function parseIp(address: string): string | null {
  * /64 of an IPv6 one, which is what a single client is usually assigned.
  */
 export function clientIpKey(request: Parameters<typeof clientIp>[0]): string {
-  const ip = parseIp(clientIp(request));
+  return networkOf(clientIp(request));
+}
+
+/** The same key for an address; "unknown" when it is not one. */
+export function networkOf(address: string): string {
+  const ip = parseIp(address);
   if (!ip) return "unknown";
   if (isIP(ip) === 4) return ip;
 

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
-import { beginPasswordAttempt, checkLockout } from "@/lib/auth/account-lockout";
+import { beginPasswordAttempt, countAttempts } from "@/lib/auth/account-lockout";
 import { hashPassword, verifyPassword } from "@/lib/auth/password";
 import { hashResetToken } from "@/lib/auth/password-reset";
 import { decodeSession } from "@/lib/auth/session-token";
@@ -108,17 +108,17 @@ describe.skipIf(!pgUrl)("account security", () => {
       expect(rows.map((r) => r.ip).sort()).toEqual(["192.0.2.1", null]);
     });
 
-    it("lock the account after ten, and a released one does not count", async () => {
+    it("are refused after ten from one network, and a released one does not count", async () => {
       for (let i = 0; i < 12; i++) {
         await (await beginPasswordAttempt(user.email, "192.0.2.1"))?.release();
       }
-      expect((await checkLockout(user.email)).attempts).toBe(0);
+      expect((await countAttempts(user.email, "192.0.2.1")).total).toBe(0);
 
       for (let i = 0; i < 10; i++) {
         expect(await beginPasswordAttempt(user.email, "192.0.2.1")).not.toBeNull();
       }
       expect(await beginPasswordAttempt(user.email, "192.0.2.1")).toBeNull();
-      expect((await checkLockout(user.email)).locked).toBe(true);
+      expect(await beginPasswordAttempt(user.email, "192.0.2.2")).not.toBeNull();
     });
 
     it("made at the same time stay within the limit", async () => {
@@ -287,11 +287,11 @@ describe.skipIf(!pgUrl)("account security", () => {
       const before = await cookie(0);
 
       expect((await change("not-the-password")).status).toBe(400);
-      expect((await checkLockout(user.email)).attempts).toBe(1);
+      expect((await countAttempts(user.email, "192.0.2.1")).total).toBe(1);
       expect(await session(before)).toBe(user.id);
 
       expect((await change("old-password")).status).toBe(200);
-      expect((await checkLockout(user.email)).attempts).toBe(0);
+      expect((await countAttempts(user.email, "192.0.2.1")).total).toBe(0);
       expect(await session(before)).toBeUndefined();
     });
 

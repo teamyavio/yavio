@@ -1,4 +1,4 @@
-import { type Mock, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // ── mocks ──────────────────────────────────────────────────────────
 const mockSelect = vi.fn();
@@ -26,137 +26,93 @@ vi.mock("@yavio/db/schema", () => ({
   loginAttempts: { id: "id", email: "email", attemptedAt: "attemptedAt", ipAddress: "ipAddress" },
 }));
 
-import { beginPasswordAttempt, checkLockout } from "../lib/auth/account-lockout";
+import { beginPasswordAttempt, countAttempts } from "../lib/auth/account-lockout";
 
 // ── helpers ────────────────────────────────────────────────────────
-function mockAttemptRows(count: number) {
-  const rows = Array.from({ length: count }, (_, i) => ({
-    email: "user@test.com",
-    attemptedAt: new Date(),
-    ipAddress: `1.2.3.${i}`,
-  }));
-  mockSelect.mockReturnValue({ from: mockFrom });
-  mockFrom.mockReturnValue({ where: mockWhere });
-  mockWhere.mockResolvedValue(rows);
+const HERE = "192.0.2.1";
+const failures = (count: number, ipAddress: string | null = HERE) =>
+  Array.from({ length: count }, () => ({ ipAddress }));
+/** 40 failures from other networks. */
+const ELSEWHERE = [1, 2, 3, 4].flatMap((n) => failures(10, `198.51.100.${n}`));
+
+/** What the table holds before and after the new attempt is stored. */
+function mockAttempts(...results: { ipAddress: string | null }[][]) {
+  for (const rows of results) mockWhere.mockResolvedValueOnce(rows);
 }
 
+beforeEach(() => {
+  vi.clearAllMocks();
+  mockWhere.mockReset();
+  mockSelect.mockReturnValue({ from: mockFrom });
+  mockFrom.mockReturnValue({ where: mockWhere });
+  mockInsert.mockReturnValue({ values: mockValues });
+  mockValues.mockReturnValue({ returning: async () => [{ id: "attempt-1" }] });
+});
+
 // ── tests ──────────────────────────────────────────────────────────
-describe("checkLockout", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
-
-  it("returns not locked when no attempts exist", async () => {
-    mockAttemptRows(0);
-    const result = await checkLockout("user@test.com");
-    expect(result).toEqual({ locked: false, attempts: 0 });
-  });
-
-  it("returns not locked when attempts are below first threshold (< 10)", async () => {
-    mockAttemptRows(9);
-    const result = await checkLockout("user@test.com");
-    expect(result).toEqual({ locked: false, attempts: 9 });
-  });
-
-  // ── tier 1: 10 attempts → 5 minute lockout ──────────────────────
-  it("locks for 5 minutes at exactly 10 attempts", async () => {
-    mockAttemptRows(10);
-    const result = await checkLockout("user@test.com");
-    expect(result).toEqual({ locked: true, lockMinutes: 5, attempts: 10 });
-  });
-
-  it("locks for 5 minutes between 10 and 24 attempts", async () => {
-    mockAttemptRows(15);
-    const result = await checkLockout("user@test.com");
-    expect(result).toEqual({ locked: true, lockMinutes: 5, attempts: 15 });
-  });
-
-  it("locks for 5 minutes at 24 attempts (just below tier 2)", async () => {
-    mockAttemptRows(24);
-    const result = await checkLockout("user@test.com");
-    expect(result).toEqual({ locked: true, lockMinutes: 5, attempts: 24 });
-  });
-
-  // ── tier 2: 25 attempts → 15 minute lockout ─────────────────────
-  it("locks for 15 minutes at exactly 25 attempts", async () => {
-    mockAttemptRows(25);
-    const result = await checkLockout("user@test.com");
-    expect(result).toEqual({ locked: true, lockMinutes: 15, attempts: 25 });
-  });
-
-  it("locks for 15 minutes between 25 and 49 attempts", async () => {
-    mockAttemptRows(35);
-    const result = await checkLockout("user@test.com");
-    expect(result).toEqual({ locked: true, lockMinutes: 15, attempts: 35 });
-  });
-
-  it("locks for 15 minutes at 49 attempts (just below tier 3)", async () => {
-    mockAttemptRows(49);
-    const result = await checkLockout("user@test.com");
-    expect(result).toEqual({ locked: true, lockMinutes: 15, attempts: 49 });
-  });
-
-  // ── tier 3: 50 attempts → 60 minute lockout ─────────────────────
-  it("locks for 60 minutes at exactly 50 attempts", async () => {
-    mockAttemptRows(50);
-    const result = await checkLockout("user@test.com");
-    expect(result).toEqual({ locked: true, lockMinutes: 60, attempts: 50 });
-  });
-
-  it("locks for 60 minutes above 50 attempts", async () => {
-    mockAttemptRows(100);
-    const result = await checkLockout("user@test.com");
-    expect(result).toEqual({ locked: true, lockMinutes: 60, attempts: 100 });
-  });
-
-  // ── highest threshold wins ───────────────────────────────────────
-  it("returns the highest matching threshold (sorted desc)", async () => {
-    // With 50+ attempts, the 60-minute lockout should take precedence
-    mockAttemptRows(75);
-    const result = await checkLockout("user@test.com");
-    expect(result.lockMinutes).toBe(60);
+describe("countAttempts", () => {
+  it("counts an IPv6 /64 as one network, and unknown addresses as one", async () => {
+    const rows = [
+      ...failures(2, "2001:db8::1"),
+      ...failures(1, "2001:db8::2"),
+      ...failures(4, null),
+    ];
+    mockAttempts(rows, rows, rows);
+    expect(await countAttempts("user@test.com", "2001:db8::3")).toEqual({
+      fromNetwork: 3,
+      total: 7,
+    });
+    expect(await countAttempts("user@test.com", "unknown")).toEqual({ fromNetwork: 4, total: 7 });
+    expect(await countAttempts("user@test.com", HERE)).toEqual({ fromNetwork: 0, total: 7 });
   });
 });
 
 describe("beginPasswordAttempt", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    mockInsert.mockReturnValue({ values: mockValues });
-    mockValues.mockReturnValue({ returning: async () => [{ id: "attempt-1" }] });
-  });
-
-  /** Attempts found before and after the new one is stored. */
-  function mockCounts(before: number, after: number) {
-    mockAttemptRows(0);
-    mockWhere.mockResolvedValueOnce(Array(before).fill({}));
-    mockWhere.mockResolvedValueOnce(Array(after).fill({}));
-  }
+  const begin = (address = HERE) => beginPasswordAttempt("user@test.com", address);
 
   it("stores the attempt and hands back its release", async () => {
-    mockCounts(9, 10);
-    const attempt = await beginPasswordAttempt("user@test.com", "192.168.1.1");
+    mockAttempts(failures(9), failures(10));
+    const attempt = await begin();
 
-    expect(mockValues).toHaveBeenCalledWith({ email: "user@test.com", ipAddress: "192.168.1.1" });
+    expect(mockValues).toHaveBeenCalledWith({ email: "user@test.com", ipAddress: HERE });
     expect(mockDeleteWhere).not.toHaveBeenCalled();
     await attempt?.release();
     expect(mockDeleteWhere).toHaveBeenCalledOnce();
   });
 
   it("stores no address when the client's is unknown", async () => {
-    mockCounts(0, 1);
-    expect(await beginPasswordAttempt("user@test.com", "unknown")).not.toBeNull();
+    mockAttempts([], failures(1, null));
+    expect(await begin("unknown")).not.toBeNull();
     expect(mockValues).toHaveBeenCalledWith({ email: "user@test.com", ipAddress: null });
   });
 
-  it("counts nothing for a locked account", async () => {
-    mockAttemptRows(10);
-    expect(await beginPasswordAttempt("user@test.com", "192.168.1.1")).toBeNull();
+  it("refuses after ten failures from the same network and counts nothing", async () => {
+    mockAttempts(failures(10));
+    expect(await begin()).toBeNull();
     expect(mockInsert).not.toHaveBeenCalled();
   });
 
-  it("takes back an attempt that is one too many", async () => {
-    mockCounts(9, 11);
-    expect(await beginPasswordAttempt("user@test.com", "192.168.1.1")).toBeNull();
+  it("goes on for others while one network is refused", async () => {
+    mockAttempts(ELSEWHERE, [...ELSEWHERE, ...failures(1)]);
+    expect(await begin()).not.toBeNull();
+  });
+
+  it("refuses everyone after fifty failures", async () => {
+    mockAttempts([...ELSEWHERE, ...failures(10, "198.51.100.5")]);
+    expect(await begin()).toBeNull();
+    expect(mockInsert).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["from its network", failures(9), failures(11)],
+    [
+      "in total",
+      [...ELSEWHERE, ...failures(9)],
+      [...ELSEWHERE, ...failures(9), ...failures(2, null)],
+    ],
+  ])("takes back an attempt that is one too many %s", async (_, before, after) => {
+    mockAttempts(before, after);
+    expect(await begin()).toBeNull();
     expect(mockDeleteWhere).toHaveBeenCalledOnce();
   });
 });

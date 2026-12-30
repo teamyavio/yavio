@@ -38,11 +38,7 @@ export class RateLimiter {
       this.buckets.set(key, bucket);
     }
 
-    const elapsed = (now - bucket.lastRefill) / 1000;
-    bucket.tokens = Math.min(
-      this.config.burstCapacity,
-      bucket.tokens + elapsed * this.config.ratePerSecond,
-    );
+    bucket.tokens = this.tokensNow(bucket, now);
     bucket.lastRefill = now;
 
     if (bucket.tokens >= tokens) {
@@ -55,10 +51,27 @@ export class RateLimiter {
     return { allowed: false, retryAfterMs };
   }
 
+  /** Whether `key` has a token left; takes none. */
+  hasLeft(key: string): boolean {
+    const bucket = this.buckets.get(key);
+    return !bucket || this.tokensNow(bucket, Date.now()) >= 1;
+  }
+
+  /** Whether `key` was used recently, so that its bucket is not full again. */
+  knows(key: string): boolean {
+    return this.buckets.has(key);
+  }
+
+  private tokensNow(bucket: TokenBucket, now: number): number {
+    const elapsed = (now - bucket.lastRefill) / 1000;
+    return Math.min(this.config.burstCapacity, bucket.tokens + elapsed * this.config.ratePerSecond);
+  }
+
+  /** Forgets the buckets that are full again: a new one starts full. */
   private cleanup(): void {
     const now = Date.now();
     for (const [key, bucket] of this.buckets) {
-      if (now - bucket.lastRefill > 60_000) {
+      if (this.tokensNow(bucket, now) >= this.config.burstCapacity) {
         this.buckets.delete(key);
       }
     }
