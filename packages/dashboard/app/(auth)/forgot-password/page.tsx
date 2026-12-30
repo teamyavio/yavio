@@ -12,6 +12,7 @@ import { useForm } from "react-hook-form";
 
 export default function ForgotPasswordPage() {
   const [sent, setSent] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const {
     register,
@@ -20,11 +21,18 @@ export default function ForgotPasswordPage() {
   } = useForm<ForgotPasswordInput>({ resolver: zodResolver(forgotPasswordSchema) });
 
   async function onSubmit(data: ForgotPasswordInput) {
-    await fetch("/api/auth/forgot-password", {
+    setError(null);
+    const res = await fetch("/api/auth/forgot-password", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(data),
-    });
+    }).catch(() => null);
+
+    if (!res?.ok) {
+      const body = await res?.json().catch(() => null);
+      setError(body?.error ?? "Could not send the reset link. Please try again.");
+      return;
+    }
     setSent(true);
   }
 
@@ -43,6 +51,9 @@ export default function ForgotPasswordPage() {
   return (
     <AuthCard title="Reset password" description="Enter your email to receive a reset link">
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+        {error && (
+          <div className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">{error}</div>
+        )}
         <div className="space-y-2">
           <Label htmlFor="email">Email</Label>
           <Input id="email" type="email" placeholder="you@example.com" {...register("email")} />

@@ -272,6 +272,7 @@ Errors from the `yavio-dashboard` Next.js application. These appear in API respo
 | `YAVIO-3009` | 400 | OAuth error | OAuth flow failed (provider returned an error, state mismatch, or code exchange failed). | Retry the OAuth flow. Check OAuth provider configuration. |
 | `YAVIO-3010` | 403 | CSRF validation failed | CSRF token is missing or does not match. | Reload the page and retry. |
 | `YAVIO-3011` | 403 | Origin validation failed | Request `Origin` header does not match `NEXTAUTH_URL`. | Requests must originate from the dashboard domain. |
+| `YAVIO-3012` | 503 | Email is not configured | A password reset was requested, but `SMTP_HOST` is not set. | Set the `SMTP_*` environment variables and recreate the dashboard container. |
 
 ### Authorization (3100&ndash;3149)
 
