@@ -8,6 +8,7 @@ export interface AppSession {
 
 export async function getServerSession(): Promise<AppSession | null> {
   const session = await auth();
+  if (session && "unverified" in session) throw new Error("The session could not be verified");
   if (!session?.user?.id || !session.user.email) return null;
 
   return {

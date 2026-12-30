@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import { getDb } from "@/lib/db";
 import type { Database } from "@yavio/db/client";
-import { oauthClients, oauthCodes, oauthTokens } from "@yavio/db/schema";
+import { oauthClients, oauthCodes, oauthTokens, users } from "@yavio/db/schema";
 import { and, eq, gt, isNull, or, sql } from "drizzle-orm";
 import {
   ACCESS_TOKEN_TTL_MS,
@@ -47,6 +47,7 @@ export async function createAuthorizationCode(params: CodeGrantParams): Promise<
 }
 
 export interface ConsumedCode {
+  id: string;
   clientId: string;
   userId: string;
   workspaceId: string;
@@ -82,6 +83,7 @@ export async function consumeAuthorizationCode(rawCode: string): Promise<Consume
   }
   const row = rows[0];
   return {
+    id: row.id,
     clientId: row.clientId,
     userId: row.userId,
     workspaceId: row.workspaceId,
@@ -93,6 +95,8 @@ export async function consumeAuthorizationCode(rawCode: string): Promise<Consume
 }
 
 interface IssueParams {
+  /** What the tokens are issued for: the consumed code, or the rotated row. */
+  source: { codeId: string } | { tokenId: string };
   grantId?: string;
   clientId: string;
   userId: string;
@@ -107,6 +111,11 @@ interface IssueParams {
   tokens?: { accessToken: string; refreshToken: string };
 }
 
+/**
+ * Issues tokens while their source still stands. A password change deletes the
+ * account's codes and revokes its tokens (lib/auth/set-password.ts); the lock
+ * on the user row orders the two, so nothing is issued after it.
+ */
 export async function issueTokens(params: IssueParams): Promise<IssuedTokens> {
   const accessToken = params.tokens?.accessToken ?? generateToken("at");
   const refreshToken = params.includeRefreshToken
@@ -114,9 +123,24 @@ export async function issueTokens(params: IssueParams): Promise<IssuedTokens> {
     : null;
   const now = Date.now();
 
-  await getDb()
-    .insert(oauthTokens)
-    .values({
+  const { source } = params;
+  await getDb().transaction(async (tx) => {
+    await tx.select({ id: users.id }).from(users).where(eq(users.id, params.userId)).for("share");
+    const standing =
+      "codeId" in source
+        ? await tx
+            .select({ id: oauthCodes.id })
+            .from(oauthCodes)
+            .where(eq(oauthCodes.id, source.codeId))
+        : await tx
+            .select({ id: oauthTokens.id })
+            .from(oauthTokens)
+            .where(and(eq(oauthTokens.id, source.tokenId), isNull(oauthTokens.revokedAt)));
+    if (standing.length === 0) {
+      throw new OAuthError("invalid_grant", "the authorization has been revoked", 400);
+    }
+
+    await tx.insert(oauthTokens).values({
       grantId: params.grantId ?? crypto.randomUUID(),
       clientId: params.clientId,
       userId: params.userId,
@@ -128,6 +152,7 @@ export async function issueTokens(params: IssueParams): Promise<IssuedTokens> {
       refreshTokenHash: refreshToken ? hashToken(refreshToken) : null,
       refreshTokenExpiresAt: refreshToken ? new Date(now + REFRESH_TOKEN_TTL_MS) : null,
     });
+  });
 
   return {
     accessToken,
@@ -304,6 +329,7 @@ export async function rotateRefreshToken(
 
   const successor = deriveSuccessorTokens(rawRefreshToken, nonce);
   const issued = await issueTokens({
+    source: { tokenId: row.id },
     grantId: row.grantId,
     clientId: row.clientId,
     userId: row.userId,

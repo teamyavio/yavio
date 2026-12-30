@@ -13,15 +13,29 @@ vi.mock("@/lib/auth/get-session", () => ({
   getServerSession: vi.fn(),
 }));
 
-vi.mock("@/lib/auth/password", () => ({
+vi.mock("@/lib/auth/password", async (original) => ({
+  ...(await original<typeof import("../../lib/auth/password")>()),
   verifyPassword: vi.fn(),
   hashPassword: vi.fn(async () => "new-hash-123"),
+}));
+
+// Counting attempts and storing a password are tested against Postgres in
+// account-security.integration.test.ts.
+const mockRelease = vi.fn();
+const mockBeginAttempt = vi.fn();
+vi.mock("@/lib/auth/account-lockout", () => ({
+  beginPasswordAttempt: (...args: unknown[]) => mockBeginAttempt(...args),
+}));
+const mockSetPassword = vi.fn();
+vi.mock("@/lib/auth/set-password", () => ({
+  setPassword: (...args: unknown[]) => mockSetPassword(...args),
 }));
 
 vi.mock("@/lib/db", () => ({
   getDb: vi.fn(() => ({
     select: mockSelect,
     update: mockUpdate,
+    transaction: async (work: (tx: unknown) => Promise<unknown>) => work("tx"),
   })),
 }));
 
@@ -54,6 +68,7 @@ vi.mock("@yavio/shared/error-codes", () => ({
   ErrorCode: {
     DASHBOARD: {
       SESSION_EXPIRED: "YAVIO-3000",
+      ACCOUNT_LOCKED_BRUTE_FORCE: "YAVIO-3003",
       VALIDATION_FAILED: "YAVIO-3050",
       INVALID_PASSWORD: "YAVIO-3701",
     },
@@ -80,6 +95,7 @@ function makeRequest(body: unknown) {
 describe("PATCH /api/auth/account", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockBeginAttempt.mockResolvedValue({ release: mockRelease });
     mockUpdate.mockReturnValue({ set: mockUpdateSet });
     mockUpdateSet.mockReturnValue({ where: mockUpdateWhere });
     mockUpdateWhere.mockReturnValue({ returning: mockUpdateReturning });
@@ -133,6 +149,30 @@ describe("PATCH /api/auth/account", () => {
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.message).toBe("Password updated");
+    expect(mockSetPassword).toHaveBeenCalledWith("tx", "u-1", "new-hash-123");
+    expect(mockRelease).toHaveBeenCalledOnce();
+  });
+
+  it("returns 429 while the account is locked", async () => {
+    mockGetSession.mockResolvedValue({ userId: "u-1", email: "t@t.com", name: null });
+    mockBeginAttempt.mockResolvedValue(null);
+    mockSelect.mockReturnValue({ from: mockSelectFrom });
+    mockSelectFrom.mockReturnValue({ where: mockSelectWhere });
+    mockSelectWhere.mockReturnValue({
+      limit: vi.fn().mockResolvedValue([{ passwordHash: "old-hash", email: "t@t.com" }]),
+    });
+
+    const res = await PATCH(
+      makeRequest({
+        currentPassword: "oldpass123",
+        newPassword: "newpass123",
+        confirmNewPassword: "newpass123",
+      }),
+    );
+    expect(res.status).toBe(429);
+    expect((await res.json()).code).toBe("YAVIO-3003");
+    expect(mockVerifyPassword).not.toHaveBeenCalled();
+    expect(mockSetPassword).not.toHaveBeenCalled();
   });
 
   it("returns 400 when current password is incorrect", async () => {

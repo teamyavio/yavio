@@ -1,14 +1,16 @@
+import { authRoute } from "@/lib/auth/auth-route";
 import { hashPassword } from "@/lib/auth/password";
 import { hashResetToken } from "@/lib/auth/password-reset";
+import { setPassword } from "@/lib/auth/set-password";
 import { resetPasswordSchema } from "@/lib/auth/validation";
 import { getDb } from "@/lib/db";
-import { loginAttempts, users, verificationTokens } from "@yavio/db/schema";
+import { verificationTokens } from "@yavio/db/schema";
 import { ErrorCode } from "@yavio/shared/error-codes";
 import { and, eq, gt, isNull } from "drizzle-orm";
 import { NextResponse } from "next/server";
 
-export async function POST(request: Request) {
-  const body = await request.json();
+export const POST = authRoute("reset-password", "authOther", async (request) => {
+  const body = await request.json().catch(() => null);
   const parsed = resetPasswordSchema.safeParse(body);
 
   if (!parsed.success) {
@@ -60,14 +62,7 @@ export async function POST(request: Request) {
       .returning({ id: verificationTokens.id });
     if (!claimed.some((row) => row.id === record.id)) return false;
 
-    const [user] = await tx
-      .update(users)
-      .set({ passwordHash, updatedAt: new Date() })
-      .where(eq(users.id, record.userId))
-      .returning({ email: users.email });
-    // The failed logins that led here would keep the account locked, and the
-    // login page would call the new password wrong.
-    if (user) await tx.delete(loginAttempts).where(eq(loginAttempts.email, user.email));
+    await setPassword(tx, record.userId, passwordHash);
     return true;
   });
 
@@ -79,4 +74,4 @@ export async function POST(request: Request) {
   }
 
   return NextResponse.json({ message: "Password reset successfully" });
-}
+});

@@ -273,6 +273,7 @@ Errors from the `yavio-dashboard` Next.js application. These appear in API respo
 | `YAVIO-3010` | 403 | CSRF validation failed | CSRF token is missing or does not match. | Reload the page and retry. |
 | `YAVIO-3011` | 403 | Origin validation failed | Request `Origin` header does not match `NEXTAUTH_URL`. | Requests must originate from the dashboard domain. |
 | `YAVIO-3012` | 503 | Email is not configured | A password reset was requested, but `SMTP_HOST` is not set. | Set the `SMTP_*` environment variables and recreate the dashboard container. |
+| `YAVIO-3013` | 503 | Sign-in is busy | More password checks are waiting than the server queues. | Retry after a few seconds (`Retry-After`). |
 
 ### Authorization (3100&ndash;3149)
 
@@ -313,6 +314,7 @@ Errors from the `yavio-dashboard` Next.js application. These appear in API respo
 | `YAVIO-3302` | 409 | Invitation already pending | An invitation for this email is already pending. | Wait for the existing invitation to be accepted or cancel it first. |
 | `YAVIO-3303` | 400 | Invalid role | Role is not one of `admin`, `member`, `viewer`. | Use a valid role. |
 | `YAVIO-3304` | 404 | Invitation not found | Invitation ID does not exist. | Check the invitation ID. |
+| `YAVIO-3305` | 403 | Invitation for another email | The signed-in account's email is not the invited one. | Sign in with the invited email, or ask a workspace admin for a new invitation. |
 
 ### Analytics Queries (3400&ndash;3499)
 

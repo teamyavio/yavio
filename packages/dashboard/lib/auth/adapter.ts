@@ -108,15 +108,17 @@ interface UserLike {
   name: string | null;
   avatarUrl: string | null;
   emailVerified: boolean | null;
+  sessionVersion?: number;
 }
 
-function toAdapterUser(row: UserLike): AdapterUser {
+function toAdapterUser(row: UserLike): AdapterUser & { sessionVersion: number } {
   return {
     id: row.id,
     email: row.email,
     name: row.name,
     image: row.avatarUrl,
     emailVerified: row.emailVerified ? new Date() : null,
+    sessionVersion: row.sessionVersion ?? 0,
   };
 }
 

@@ -1,11 +1,12 @@
 import { createHash } from "node:crypto";
+import { authRoute } from "@/lib/auth/auth-route";
 import { getDb } from "@/lib/db";
 import { users, verificationTokens } from "@yavio/db/schema";
 import { ErrorCode } from "@yavio/shared/error-codes";
 import { and, eq, gt, isNull } from "drizzle-orm";
 import { NextResponse } from "next/server";
 
-export async function POST(request: Request) {
+export const POST = authRoute("verify-email", "authOther", async (request) => {
   const url = new URL(request.url);
   const token = url.searchParams.get("token");
 
@@ -54,4 +55,4 @@ export async function POST(request: Request) {
   });
 
   return NextResponse.json({ message: "Email verified successfully" });
-}
+});
