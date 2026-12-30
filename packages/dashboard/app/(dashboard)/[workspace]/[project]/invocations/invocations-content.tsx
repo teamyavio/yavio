@@ -241,7 +241,9 @@ export function InvocationsContent({
 
   const notice = data ? captureNotice(data.intentStatus, data.kpis.captured) : null;
   const filtersActive = hasIntent || status !== "" || tool !== "" || countries.length > 0;
-  const nothingAtAll = data !== undefined && data.total === 0 && !filtersActive;
+  // From the countries, not the total: they cover every call in the range,
+  // while the total is still the filtered one until a cleared filter reloads.
+  const nothingAtAll = data !== undefined && data.countries.length === 0 && !filtersActive;
 
   return (
     <div className={`space-y-6 ${isRefetching ? "opacity-50 transition-opacity" : ""}`}>

@@ -294,7 +294,10 @@ export async function queryToolRecentInvocations(
         AND timestamp >= {from:DateTime64(3)} AND timestamp < {to:DateTime64(3)}
         ${pf}
         ${cf}
-      ORDER BY timestamp DESC
+      -- Same as the invocation feed: event_id breaks timestamp ties so paging
+      -- is deterministic, and an event stored twice is one call.
+      ORDER BY timestamp DESC, event_id DESC
+      LIMIT 1 BY event_id
       LIMIT {limit:UInt32} OFFSET {offset:UInt32}
     `,
     params: {
@@ -328,11 +331,11 @@ export async function queryToolRecentInvocations(
     customEvents: customEventsByTrace.get(r.traceId) ?? [],
   }));
 
-  const countRows = await queryAnalytics<{ total: number }>({
+  const countRows = await queryAnalytics<{ total: number | string }>({
     workspaceId: ctx.workspaceId,
     projectId: ctx.projectId,
     query: `
-      SELECT count() AS total
+      SELECT count(DISTINCT event_id) AS total
       FROM events
       WHERE project_id = {projectId:String}
         AND event_type = 'tool_call'
@@ -351,7 +354,7 @@ export async function queryToolRecentInvocations(
     },
   });
 
-  return { invocations, total: countRows[0]?.total ?? 0 };
+  return { invocations, total: Number(countRows[0]?.total ?? 0) };
 }
 
 /**

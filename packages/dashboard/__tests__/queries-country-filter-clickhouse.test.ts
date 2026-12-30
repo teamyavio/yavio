@@ -122,4 +122,20 @@ describe.skipIf(!url)("country filter on a real ClickHouse (#47)", () => {
     expect(await list(["AT", "unknown"])).toEqual([3, 3]);
     expect(await list(["US"])).toEqual([0, 0]);
   });
+
+  it("pages a tool's calls of the same millisecond once each, also one stored twice", async () => {
+    const timestamp = at(-2);
+    const rows = Array.from({ length: 20 }, () => call("DE", { event_name: "ties", timestamp }));
+    await admin.insert({ table: "events", values: rows, format: "JSONEachRow" });
+    await admin.insert({ table: "events", values: rows.slice(0, 5), format: "JSONEachRow" });
+
+    const seen: string[] = [];
+    for (let page = 1; page <= 7; page++) {
+      const r = await detail.queryToolRecentInvocations(ctx, "ties", page, 3);
+      expect(r.total).toBe(20);
+      seen.push(...r.invocations.map((i) => i.eventId));
+    }
+    expect(seen).toHaveLength(20);
+    expect(new Set(seen)).toEqual(new Set(rows.map((r) => r.event_id)));
+  });
 });

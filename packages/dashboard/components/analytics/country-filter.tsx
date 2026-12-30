@@ -17,13 +17,14 @@ interface CountryFilterProps {
 
 /**
  * What the filter lists: the available countries, then selected ones the
- * range no longer has, so a selection can always be undone. Empty when
- * there is nothing to choose: no call in the range has a country.
+ * range no longer has, so a selection can always be undone; "unknown" last.
+ * Empty when there is nothing to choose: no call in the range has a country.
  */
 export function countryOptions(available: string[] | undefined, selected: string[]): string[] {
-  const options = [...new Set([...(available ?? []), ...selected])];
-  if (selected.length === 0 && options.every((c) => c === UNKNOWN_COUNTRY)) return [];
-  return options;
+  const all = new Set([...(available ?? []), ...selected]);
+  const known = [...all].filter((c) => c !== UNKNOWN_COUNTRY);
+  if (known.length === 0 && selected.length === 0) return [];
+  return all.has(UNKNOWN_COUNTRY) ? [...known, UNKNOWN_COUNTRY] : known;
 }
 
 /** Country filter of the invocation lists (#47). Not rendered without a country to choose. */

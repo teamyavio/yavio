@@ -15,6 +15,7 @@ describe("countryOptions (#47)", () => {
   it("keeps a selection the range no longer has, so it can be undone", () => {
     expect(countryOptions(["US"], ["DE", "US"])).toEqual(["US", "DE"]);
     expect(countryOptions([], ["DE"])).toEqual(["DE"]);
+    expect(countryOptions(["US", "unknown"], ["DE"])).toEqual(["US", "DE", "unknown"]);
     expect(countryOptions(["unknown"], ["unknown"])).toEqual(["unknown"]);
   });
 });
