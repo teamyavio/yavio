@@ -41,7 +41,7 @@ services:
       retries: 5
 
   clickhouse:
-    image: clickhouse/clickhouse-server:26.8.26.12
+    image: clickhouse/clickhouse-server:26.8.72.6
     restart: unless-stopped
     volumes:
       - clickhouse_data:/var/lib/clickhouse

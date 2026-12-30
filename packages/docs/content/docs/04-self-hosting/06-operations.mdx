@@ -56,7 +56,7 @@ sudo systemctl restart systemd-journald
 
 **Reverse proxy.** Configure no access log. Every request line would hold a client IP and the full URL. The proxy's own runtime log goes to the journal.
 
-**ClickHouse.** `packages/db/clickhouse/config.d/system-logs.xml` is mounted into the ClickHouse container. It gives each system log table a 30-day TTL and sets the server log to `warning`. Without it, the system log tables grow without bound and keep every query's full text.
+**ClickHouse.** `packages/db/clickhouse/config.d/system-logs.xml` is mounted into the ClickHouse container. It gives each system log table a 30-day TTL and sets the server log to `warning`. Without it, the system log tables grow without bound and keep every query's full text. `background-tasks.xml` in the same directory limits the pause between two steps of a delete to 5 seconds. ClickHouse's default is up to 10 minutes, and on a server with little memory erasing one workspace could take hours. ClickHouse reads both files at start only.
 
 ## Backups
 
