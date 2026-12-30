@@ -45,8 +45,12 @@ const BATCH_CAP_ISSUE = `events: Too big: expected array to have <=${MAX_BATCH_E
  * - Otherwise each event is parsed once against IngestEvent. That decides
  *   exactly what IngestBatch would (the batch schema is its events' schema
  *   plus the checks above), and an invalid event no longer rejects its batch.
+ * - `refuse` can reject an event that parsed, with the issue it returns.
  */
-export function validateBatch(body: unknown): ValidationResult {
+export function validateBatch(
+  body: unknown,
+  refuse?: (event: BaseEvent) => string | undefined,
+): ValidationResult {
   const events =
     body !== null && typeof body === "object" && !Array.isArray(body)
       ? (body as Record<string, unknown>).events
@@ -77,13 +81,15 @@ export function validateBatch(body: unknown): ValidationResult {
 
   for (let i = 0; i < events.length; i++) {
     const parsed = IngestEvent.safeParse(events[i]);
-    if (parsed.success) {
+    const refusal = parsed.success ? refuse?.(parsed.data) : undefined;
+    if (parsed.success && refusal === undefined) {
       valid.push(parsed.data);
       continue;
     }
     rejected++;
     if (errors.length < MAX_REPORTED_ERRORS) {
-      errors.push({ index: i, issues: flattenZodError(parsed.error) });
+      const issues = parsed.success ? [refusal as string] : flattenZodError(parsed.error);
+      errors.push({ index: i, issues });
     }
   }
 
