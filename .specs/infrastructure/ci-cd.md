@@ -225,7 +225,7 @@ Releases are triggered by pushing a version tag (`v*`). The release process is:
 
 ### 3.1 npm Publish — SDK (`release-sdk.yml`)
 
-**Trigger:** Push of a tag matching `sdk-v*` (e.g. `sdk-v0.4.2`) on the commit that bumped `packages/sdk/package.json`.
+**Trigger:** Push of a tag matching `sdk-v*` (e.g. `sdk-v0.4.2`) on the commit on `main` that bumped `packages/sdk/package.json`. A tag on any other commit is refused. The `publish` job runs in the GitHub environment `npm`, where a maintainer approves each release.
 
 Publishes `@yavio/sdk` through npm trusted publishing: npm trusts this workflow file and exchanges the job's OIDC token for publish access, so there is no npm token or secret, and every release carries a Sigstore provenance attestation. The setup must not configure registry auth (no `registry-url`, so not `./.github/actions/setup`); npm would prefer that over the OIDC exchange.
 
