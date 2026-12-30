@@ -251,6 +251,8 @@ export interface InvocationsResponse {
   total: number;
   kpis: IntentKPIs;
   intentStatus: IntentStatus;
+  /** Options of the country filter (#47): codes by tool calls, then "unknown". */
+  countries: string[];
 }
 
 /** A captured user intent for one tool call. */

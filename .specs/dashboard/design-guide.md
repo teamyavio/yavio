@@ -447,6 +447,7 @@ For transient actions (API key copied, member invited, settings saved): toast no
 
 - Platform filter: Multi-select dropdown ("All platforms", "Server", "Widget").
 - Tool filter (where applicable): Searchable dropdown listing all tools in the project.
+- Country filter (Invocations, tool detail; #47): Multi-select dropdown above the list it narrows, countries of the selected range by tool calls, "Unknown" last. Hidden when no call in the range has a country. Not kept in the URL.
 - Filters persist across page navigation within a session (stored in URL query params).
 
 ### 10.3 Live Feed Interaction

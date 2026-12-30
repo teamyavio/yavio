@@ -1,5 +1,6 @@
 "use client";
 
+import { CountryFilter } from "@/components/analytics/country-filter";
 import { type Column, DataTable } from "@/components/analytics/data-table";
 import { DateRangePicker } from "@/components/analytics/date-range-picker";
 import { EmptyState } from "@/components/analytics/empty-state";
@@ -106,6 +107,7 @@ export function InvocationsContent({
   const [expandedIndex, setExpandedIndex] = useState<number | null>(null);
   const [hasIntent, setHasIntent] = useState(false);
   const [status, setStatus] = useState<"" | "success" | "error">("");
+  const [countries, setCountries] = useState<string[]>([]);
   const [toolInput, setToolInput] = useState("");
   const [tool, setTool] = useState("");
 
@@ -123,6 +125,7 @@ export function InvocationsContent({
   if (hasIntent) listParams.set("hasIntent", "1");
   if (status) listParams.set("status", status);
   if (tool) listParams.set("tool", tool);
+  if (countries.length > 0) listParams.set("country", countries.join(","));
   const listQuery = listParams.toString();
 
   // A narrower filter can leave the current page past the end of the new
@@ -237,8 +240,10 @@ export function InvocationsContent({
   ];
 
   const notice = data ? captureNotice(data.intentStatus, data.kpis.captured) : null;
-  const filtersActive = hasIntent || status !== "" || tool !== "";
-  const nothingAtAll = data !== undefined && data.total === 0 && !filtersActive;
+  const filtersActive = hasIntent || status !== "" || tool !== "" || countries.length > 0;
+  // From the countries, not the total: they cover every call in the range,
+  // while the total is still the filtered one until a cleared filter reloads.
+  const nothingAtAll = data !== undefined && data.countries.length === 0 && !filtersActive;
 
   return (
     <div className={`space-y-6 ${isRefetching ? "opacity-50 transition-opacity" : ""}`}>
@@ -323,6 +328,11 @@ export function InvocationsContent({
                 <SelectItem value="error">Error</SelectItem>
               </SelectContent>
             </Select>
+            <CountryFilter
+              available={data.countries}
+              selected={countries}
+              onChange={setCountries}
+            />
             <Button
               type="button"
               variant={hasIntent ? "default" : "outline"}

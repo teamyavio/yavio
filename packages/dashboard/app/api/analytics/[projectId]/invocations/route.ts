@@ -1,6 +1,7 @@
 import { withAnalyticsAuth } from "@/lib/analytics/auth";
 import { invocationFiltersSchema, parseAnalyticsParams } from "@/lib/analytics/validation";
 import { AnalyticsQueryError } from "@/lib/clickhouse/analytics-client";
+import { queryInvocationCountries } from "@/lib/queries/country-filter";
 import { queryIntentKPIs } from "@/lib/queries/intents";
 import { queryInvocationFeed } from "@/lib/queries/invocations";
 import { queryIntentStatus } from "@/lib/queries/tool-detail";
@@ -33,6 +34,7 @@ export const GET = withAnalyticsAuth("viewer")(async (request, ctx) => {
     tool: url.searchParams.get("tool") ?? undefined,
     status: url.searchParams.get("status") ?? undefined,
     hasIntent: url.searchParams.get("hasIntent") ?? undefined,
+    country: url.searchParams.get("country") ?? undefined,
   });
 
   if (!filters.success || !extra.success) {
@@ -55,13 +57,14 @@ export const GET = withAnalyticsAuth("viewer")(async (request, ctx) => {
   };
 
   try {
-    const [feed, kpis, intentStatus] = await Promise.all([
+    const [feed, kpis, intentStatus, countries] = await Promise.all([
       queryInvocationFeed(queryCtx, page, pageSize, extra.data),
       queryIntentKPIs(queryCtx),
       queryIntentStatus(queryCtx),
+      queryInvocationCountries(queryCtx),
     ]);
 
-    const body: InvocationsResponse = { ...feed, kpis, intentStatus };
+    const body: InvocationsResponse = { ...feed, kpis, intentStatus, countries };
     return NextResponse.json(body);
   } catch (err) {
     if (err instanceof AnalyticsQueryError) return err.toResponse();

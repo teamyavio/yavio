@@ -44,6 +44,26 @@ export type PaginationParams = z.infer<typeof paginationSchema>;
 /** Longest tool-name filter; the client cuts there too before querying. */
 export const TOOL_FILTER_MAX_LENGTH = 200;
 
+/** The country filter's value for calls that carry no country. */
+export const UNKNOWN_COUNTRY = "unknown";
+
+/**
+ * Country filter of the invocation lists (#47): comma-separated ISO 3166-1
+ * alpha-2 codes and "unknown". Malformed values are dropped, like unknown
+ * platforms; undefined means "all countries".
+ */
+export const countryFilterSchema = z
+  .string()
+  .optional()
+  .transform((v) => {
+    const values = (v ?? "")
+      .split(",")
+      .map((c) => c.trim())
+      .map((c) => (c.toLowerCase() === UNKNOWN_COUNTRY ? UNKNOWN_COUNTRY : c.toUpperCase()))
+      .filter((c) => c === UNKNOWN_COUNTRY || /^[A-Z]{2}$/.test(c));
+    return values.length > 0 ? [...new Set(values)] : undefined;
+  });
+
 /**
  * Extra filters of the invocation list (#44), on top of the analytics
  * filters. `hasIntent` is a flag ("1"/"true"); anything else, including
@@ -57,6 +77,7 @@ export const invocationFiltersSchema = z.object({
     .optional()
     .transform((v) => v?.trim().slice(0, TOOL_FILTER_MAX_LENGTH) || undefined),
   status: z.enum(["success", "error"]).optional(),
+  country: countryFilterSchema,
   hasIntent: z
     .string()
     .optional()

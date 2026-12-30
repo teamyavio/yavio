@@ -131,6 +131,25 @@ describe("queryInvocationFeed", () => {
     }
   });
 
+  it("narrows both queries to the selected countries; unknown matches none (#47)", async () => {
+    mockQueryAnalytics.mockResolvedValueOnce([]).mockResolvedValueOnce([{ total: 0 }]);
+
+    await queryInvocationFeed(baseCtx, 1, 25, { country: ["DE", "unknown"] });
+    for (const [call] of mockQueryAnalytics.mock.calls) {
+      expect(call.query).toContain("ifNull(country_code, '') IN ({countries:Array(String)})");
+      expect(call.params.countries).toEqual(["DE", ""]);
+    }
+  });
+
+  it("adds no country condition without a selection", async () => {
+    mockQueryAnalytics.mockResolvedValueOnce([]).mockResolvedValueOnce([{ total: 0 }]);
+
+    await queryInvocationFeed(baseCtx, 1, 25, { country: [] });
+    for (const [call] of mockQueryAnalytics.mock.calls) {
+      expect(call.query).not.toContain("{countries:");
+    }
+  });
+
   it("binds the tool name as a parameter, never inlined", async () => {
     mockQueryAnalytics.mockResolvedValueOnce([]).mockResolvedValueOnce([{ total: 0 }]);
 
