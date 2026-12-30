@@ -14,15 +14,22 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 
-/** Logins the server turned away without checking the password, by code. */
-const NOT_CHECKED: Record<string, string> = {
+/** Logins the server refused for another reason than the password, by code. */
+const REFUSED: Record<string, string> = {
   rate_limited: "Too many sign-in attempts. Please wait a minute and try again.",
   busy: "The server is busy. Please try again in a few seconds.",
+  unconfirmed:
+    'Please confirm your email address first, with the link we sent you. No email, not even in the spam folder? "Forgot password?" activates your account too.',
+  unconfirmed_unsent:
+    "Please confirm your email address first. We couldn't send you a link right now, so please try again later.",
+  unconfirmed_expired:
+    'This sign-up wasn\'t confirmed within 24 hours. Please sign up again, or activate it with "Forgot password?".',
 };
 
 export function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const callbackUrl = searchParams.get("callbackUrl");
   const [error, setError] = useState<string | null>(null);
 
   const {
@@ -40,9 +47,9 @@ export function LoginForm() {
     });
 
     if (result?.error) {
-      setError((result.code && NOT_CHECKED[result.code]) || "Invalid email or password");
+      setError((result.code && REFUSED[result.code]) || "Invalid email or password");
     } else {
-      router.push(safeCallbackPath(searchParams.get("callbackUrl"), window.location.origin));
+      router.push(safeCallbackPath(callbackUrl, window.location.origin));
     }
   }
 
@@ -74,7 +81,12 @@ export function LoginForm() {
       <Separator className="my-4" />
       <p className="text-center text-sm text-muted-foreground">
         {"Don't have an account? "}
-        <Link href="/register" className="font-medium text-foreground hover:underline">
+        <Link
+          href={
+            callbackUrl ? `/register?callbackUrl=${encodeURIComponent(callbackUrl)}` : "/register"
+          }
+          className="font-medium text-foreground hover:underline"
+        >
           Sign up
         </Link>
       </p>

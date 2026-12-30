@@ -1,11 +1,36 @@
 import { authRoute } from "@/lib/auth/auth-route";
+import {
+  deleteExpiredSignUps,
+  newConfirmBy,
+  sendConfirmation,
+} from "@/lib/auth/email-confirmation";
 import { hashPassword } from "@/lib/auth/password";
 import { registerSchema } from "@/lib/auth/validation";
 import { getDb } from "@/lib/db";
-import { projects, users, workspaceMembers, workspaces } from "@yavio/db/schema";
+import { isEmailConfigured } from "@/lib/email/transport";
+import { isInvitedEmail } from "@/lib/invitation/recipient";
+import { hashInviteToken, isEmailedInviteToken } from "@/lib/invitation/token";
+import { invitations, projects, users, workspaceMembers, workspaces } from "@yavio/db/schema";
 import { ErrorCode } from "@yavio/shared/error-codes";
-import { eq } from "drizzle-orm";
+import { and, eq, gt, isNull } from "drizzle-orm";
 import { NextResponse } from "next/server";
+
+/** Whether the sign-up came from the invitation email sent to this address. */
+async function cameFromInvitationEmail(email: string, inviteToken?: string): Promise<boolean> {
+  if (!inviteToken || !isEmailedInviteToken(inviteToken)) return false;
+  const [invite] = await getDb()
+    .select({ email: invitations.email })
+    .from(invitations)
+    .where(
+      and(
+        eq(invitations.token, hashInviteToken(inviteToken)),
+        isNull(invitations.acceptedAt),
+        gt(invitations.expiresAt, new Date()),
+      ),
+    )
+    .limit(1);
+  return invite !== undefined && isInvitedEmail(invite.email, email);
+}
 
 export const POST = authRoute("register", "authLogin", async (request) => {
   const body = await request.json().catch(() => null);
@@ -22,8 +47,11 @@ export const POST = authRoute("register", "authLogin", async (request) => {
     );
   }
 
-  const { name, email, password } = parsed.data;
+  const { name, email, password, inviteToken } = parsed.data;
   const db = getDb();
+
+  // A sign-up that was not confirmed in time gives its address free again.
+  await deleteExpiredSignUps(db, { email });
 
   // Check if email is already registered
   const existing = await db
@@ -40,11 +68,14 @@ export const POST = authRoute("register", "authLogin", async (request) => {
 
   const passwordHash = await hashPassword(password);
 
+  const emailVerified = !isEmailConfigured() || (await cameFromInvitationEmail(email, inviteToken));
+  const confirmBy = emailVerified ? null : newConfirmBy();
+
   // Create user, default workspace, and membership in a transaction
-  await db.transaction(async (tx) => {
+  const account = await db.transaction(async (tx) => {
     const [user] = await tx
       .insert(users)
-      .values({ email, name, passwordHash, emailVerified: !process.env.SMTP_HOST })
+      .values({ email, name, passwordHash, emailVerified, confirmBy })
       .returning({ id: users.id });
 
     const slug = email
@@ -70,7 +101,13 @@ export const POST = authRoute("register", "authLogin", async (request) => {
       name: "Default Project",
       slug: "default",
     });
+    return { id: user.id, email, confirmBy };
   });
 
-  return NextResponse.json({ message: "Account created" }, { status: 201 });
+  // When the mail fails, signing in sends another one.
+  const emailSent = !emailVerified && (await sendConfirmation(account)) === "sent";
+  return NextResponse.json(
+    { message: "Account created", confirmEmail: !emailVerified, emailSent },
+    { status: 201 },
+  );
 });

@@ -1,4 +1,5 @@
 import { authRoute } from "@/lib/auth/auth-route";
+import { ACTIVE } from "@/lib/auth/email-confirmation";
 import { hashPassword } from "@/lib/auth/password";
 import { hashResetToken } from "@/lib/auth/password-reset";
 import { setPassword } from "@/lib/auth/set-password";
@@ -64,6 +65,11 @@ export const POST = authRoute("reset-password", "authOther", async (request) => 
       .returning({ id: verificationTokens.id });
     if (!claimed.some((row) => row.id === record.id)) return false;
 
+    // The link came by email, so the address is confirmed too.
+    await tx
+      .update(users)
+      .set({ ...ACTIVE, emailVerified: true })
+      .where(eq(users.id, record.userId));
     return setPassword(tx, record.userId, passwordHash);
   });
 

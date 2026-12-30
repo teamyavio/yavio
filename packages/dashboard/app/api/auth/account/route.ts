@@ -1,47 +1,16 @@
 import { changePasswordSchema, updateProfileSchema } from "@/lib/account/validation";
-import { beginPasswordAttempt } from "@/lib/auth/account-lockout";
 import { authRoute } from "@/lib/auth/auth-route";
+import { confirmPassword, tooManyAttempts } from "@/lib/auth/confirm-password";
 import { getServerSession } from "@/lib/auth/get-session";
-import { hashPassword, verifyPassword } from "@/lib/auth/password";
+import { hashPassword } from "@/lib/auth/password";
 import { setPassword } from "@/lib/auth/set-password";
 import { getDb } from "@/lib/db";
 import { kickErasure } from "@/lib/erasure";
 import { deleteAccountWithErasure } from "@/lib/erasure/requests";
-import { clientIp } from "@/lib/security/client-ip";
 import { users, workspaces } from "@yavio/db/schema";
 import { ErrorCode } from "@yavio/shared/error-codes";
 import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
-
-/** The account's password, checked under the same attempt limit as a login. */
-async function confirmPassword(
-  request: Request,
-  user: { email: string; passwordHash: string },
-  password: string,
-): Promise<"ok" | "wrong" | "locked"> {
-  const attempt = await beginPasswordAttempt(user.email, clientIp(request));
-  if (!attempt) return "locked";
-  let valid: boolean;
-  try {
-    valid = await verifyPassword(password, user.passwordHash);
-  } catch (error) {
-    await attempt.release();
-    throw error;
-  }
-  if (!valid) return "wrong";
-  await attempt.release();
-  return "ok";
-}
-
-function tooManyAttempts() {
-  return NextResponse.json(
-    {
-      error: "Too many wrong passwords. Please try again in 15 minutes.",
-      code: ErrorCode.DASHBOARD.ACCOUNT_LOCKED_BRUTE_FORCE,
-    },
-    { status: 429, headers: { "Retry-After": "900" } },
-  );
-}
 
 function wrongCurrentPassword() {
   return NextResponse.json(

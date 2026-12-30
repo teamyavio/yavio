@@ -14,6 +14,10 @@ export function getTransporter(): Transporter | null {
       host: process.env.SMTP_HOST,
       port: Number(process.env.SMTP_PORT ?? 587),
       secure: process.env.SMTP_PORT === "465",
+      // Sign-up and login wait for the mail; the defaults are minutes.
+      connectionTimeout: 10_000,
+      greetingTimeout: 10_000,
+      socketTimeout: 20_000,
       auth:
         process.env.SMTP_USER && process.env.SMTP_PASSWORD
           ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASSWORD }

@@ -71,6 +71,13 @@
       "when": 1798628561520,
       "tag": "0009_session_version",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798639416378,
+      "tag": "0010_users_confirm_by",
+      "breakpoints": true
     }
   ]
 }

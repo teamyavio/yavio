@@ -162,6 +162,8 @@ GOOGLE_CLIENT_SECRET=...
 
 Enable email features (verification, password reset, invitations) by configuring SMTP. If unset, email features are disabled.
 
+With SMTP configured, a new password sign-up has to confirm its email address before the first login and is deleted after 24 hours otherwise. Accounts from an invitation email are active at once. Accounts that existed before the upgrade stay active.
+
 ```bash
 SMTP_HOST=smtp.resend.com
 SMTP_PORT=587
