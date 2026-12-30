@@ -212,6 +212,86 @@ describe("statistics job (#85)", { timeout: 30_000 }, () => {
     expect(again?.tables.every((t) => t.status === "skipped")).toBe(true);
   });
 
+  it("counts a month once when a restart left the previous run's INSERT running (#203)", async () => {
+    await insert([
+      event(project, "2026-09-02 10:00:00.000"),
+      event(project, "2026-09-03 10:00:00.000"),
+    ]);
+    const store = new MemoryStore([project]);
+    const orphan = `orphan-${project}`;
+    const orphansRunning = async () => {
+      const [row] = await rows(
+        "SELECT count() AS n FROM system.processes WHERE Settings['log_comment'] = {c:String}",
+        { c: orphan },
+      );
+      return Number(row.n);
+    };
+    const until = async (done: () => Promise<boolean>) => {
+      const deadline = Date.now() + 15_000;
+      while (!(await done())) {
+        if (Date.now() > deadline) throw new Error("timed out waiting for the orphaned INSERT");
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+    };
+    type Command = Parameters<ClickHouseClient["command"]>[0];
+    const withCommand = (command: (params: Command) => Promise<unknown>) =>
+      new Proxy(rollup, {
+        get: (target, key) =>
+          key === "command" ? command : Reflect.get(target, key, target).bind?.(target),
+      }) as ClickHouseClient;
+
+    // The first ingest: its INSERT for September, the first month it computes,
+    // takes a few seconds, and the process is gone while ClickHouse runs it.
+    let gone = false;
+    let orphaned: Promise<unknown> = Promise.resolve();
+    const dying = withCommand(async (params) => {
+      if (gone) throw new Error("the process is gone");
+      const head = "INSERT INTO stats_daily_stage";
+      if (!params.query.trimStart().startsWith(head)) return rollup.command(params);
+      gone = true;
+      const select = params.query.trimStart().slice(head.length);
+      orphaned = rollup
+        .command({
+          ...params,
+          query: `${head} SELECT * FROM (${select}) WHERE sleepEachRow(0.3) = 0`,
+          clickhouse_settings: {
+            ...params.clickhouse_settings,
+            log_comment: orphan,
+            max_threads: 1,
+            function_sleep_max_microseconds_per_block: "0",
+          },
+        })
+        .catch(() => {});
+      await until(async () => (await orphansRunning()) === 1);
+      throw new Error("the process is gone");
+    });
+    await new StatsJob({ clickhouse: dying, store, logger: silent }).runIfDue(NOW);
+    expect(store.failures.get("stats_daily")).toBe("the process is gone");
+    expect(await orphansRunning()).toBe(1);
+
+    // The next ingest, in the order that used to count twice: the orphan's
+    // rows arrive after this run's TRUNCATE and before its swap.
+    const next = withCommand(async (params) => {
+      const result = await rollup.command(params);
+      if (params.query.startsWith("TRUNCATE TABLE stats_daily_stage")) {
+        await until(async () => (await orphansRunning()) === 0);
+      }
+      return result;
+    });
+    const report = await new StatsJob({ clickhouse: next, store, logger: silent }).runIfDue(NOW);
+    await orphaned;
+
+    expect(report?.tables.every((t) => t.status === "done")).toBe(true);
+    const total = await rows(
+      "SELECT count() AS cells, sum(events) AS n FROM stats_daily WHERE project_id = {p:String} AND slice = 'total'",
+      { p: project },
+    );
+    expect({ cells: Number(total[0].cells), events: Number(total[0].n) }).toEqual({
+      cells: 2,
+      events: 2,
+    });
+  });
+
   it("does nothing while another instance holds the lock", async () => {
     const store = new MemoryStore([project]);
     store.locked = true;

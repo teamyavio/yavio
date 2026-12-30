@@ -1,4 +1,4 @@
-import type { ClickHouseClient } from "@clickhouse/client";
+import type { ClickHouseClient, ClickHouseSettings } from "@clickhouse/client";
 import { platformValues } from "@yavio/shared/platform";
 import { monthsToProcess, partitionId, ranToday, utcDay } from "./months.js";
 import { addMonths } from "./months.js";
@@ -47,6 +47,39 @@ export interface TableReport {
   error?: string;
 }
 
+/**
+ * How long ClickHouse may take to stop a statement an earlier run left behind
+ * before it refuses the new one. It stops between blocks, normally at once.
+ */
+const REPLACE_STATEMENT_MAX_WAIT_MS = 60_000;
+
+/**
+ * What every statement on a table's stage is sent with (#203).
+ *
+ * ClickHouse finishes an INSERT ... SELECT whose client is gone, so a run cut
+ * off by a deploy or a crash can still be filling the stage when the next run
+ * starts — and its rows would land after that run's TRUNCATE, counting the
+ * month twice. With one fixed query_id per table and replace_running_query,
+ * the server stops such a statement and waits for its end before it starts
+ * ours. If it cannot, ours fails with QUERY_WITH_SAME_ID_IS_ALREADY_RUNNING:
+ * the table keeps its old month and the next check tries again.
+ *
+ * KILL QUERY would do the same, but yavio_rollup would need to read
+ * system.processes for it, which holds every user's query text.
+ */
+function stageStatement(table: string): {
+  query_id: string;
+  clickhouse_settings: ClickHouseSettings;
+} {
+  return {
+    query_id: `yavio-stats-${table}`,
+    clickhouse_settings: {
+      replace_running_query: 1,
+      replace_running_query_max_wait_ms: REPLACE_STATEMENT_MAX_WAIT_MS,
+    },
+  };
+}
+
 /** Run-state key of the per-project retention delete (#93). */
 export const RETENTION_JOB = "retention_delete";
 
@@ -71,8 +104,9 @@ export type RunReport = { tables: TableReport[]; retention: RetentionReport } | 
  *   2. INSERT into the stage from events FINAL, LIMIT 1 BY event_id;
  *   3. ALTER TABLE ... REPLACE PARTITION <month> FROM the stage.
  * That is atomic and idempotent: a failed or repeated run leaves either the
- * old or the new month, never a mix. Projects that no longer exist in
- * Postgres are skipped, so the job cannot resurrect deleted data.
+ * old or the new month, never a mix. A statement that an earlier run left
+ * running on the server is stopped first (stageStatement). Projects that no
+ * longer exist in Postgres are skipped, so the job cannot resurrect deleted data.
  *
  * Afterwards, if every table succeeded, it applies per-project retention
  * (#93): one delete for all projects keeping less than 13 months. Their
@@ -208,9 +242,11 @@ export class StatsJob {
   ): Promise<void> {
     const ch = this.options.clickhouse;
     const stage = `${table}_stage`;
-    await ch.command({ query: `TRUNCATE TABLE ${stage}` });
+    const { query_id, clickhouse_settings } = stageStatement(table);
+    await ch.command({ query: `TRUNCATE TABLE ${stage}`, query_id, clickhouse_settings });
     await ch.command({
       query: insert(stage),
+      query_id,
       query_params: {
         projects: projectRetention.map((p) => p.id),
         ...retentionFloors(projectRetention, month),
@@ -222,16 +258,20 @@ export class StatsJob {
         today: utcDay(now),
         dataStart,
       },
-      clickhouse_settings: { async_insert: 0 },
+      clickhouse_settings: { ...clickhouse_settings, async_insert: 0 },
     });
     await ch.command({
       query: `ALTER TABLE ${table} REPLACE PARTITION ${partitionId(month)} FROM ${stage}`,
+      query_id,
       // ClickHouse 26.x refuses REPLACE PARTITION from an empty source, as a
       // guard against silently dropping data. Here an empty stage means the
       // month has no events for any existing project, so its statistics ARE
       // empty — e.g. after the last project with data in it was deleted.
       // Only months whose raw data still exists are ever recomputed.
-      clickhouse_settings: { allow_replace_partition_from_empty_source: 1 },
+      clickhouse_settings: {
+        ...clickhouse_settings,
+        allow_replace_partition_from_empty_source: 1,
+      },
     });
   }
 
